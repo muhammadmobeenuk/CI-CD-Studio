@@ -1,0 +1,18 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHistory} from '../history.mjs';
+import {createMonitor} from '../server.mjs';
+import {mkdtempSync,rmSync} from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+const t=n=>new Date(Date.UTC(2026,11,7,0,0,n)).toISOString();
+const row=(id=1,attempt=1,status='in_progress',conclusion=null)=>({id,run_attempt:attempt,status,conclusion,display_title:'Fixture',head_branch:'expert',head_sha:'a'.repeat(40),secret:'excluded'});
+test('durable SQLite state, deduplicated observation events, rerun isolation',()=>{
+ const dir=mkdtempSync(path.join(os.tmpdir(),'ci-studio-'));const file=path.join(dir,'history.sqlite');let h=createHistory(file);try{h.observe([row()],t(0));h.observe([row()],t(0));h.observe([row()],t(1));h.observe([row(1,1,'completed','failure')],t(2));h.observe([row(1,2)],t(3));h.close();h=createHistory(file);const x=h.snapshot();assert.equal(x.attempts.length,2);assert.equal(x.events.length,3);assert.equal(x.attempts[1].conclusion,'failure');assert.equal(x.attempts[0].secret,undefined);}finally{h.close();rmSync(dir,{recursive:true,force:true});}
+});
+test('stale and regressive snapshots never overwrite completed attempt',()=>{const h=createHistory();try{h.observe([row(1,1,'completed','success')],t(4));h.observe([row()],t(3));h.observe([row()],t(5));const x=h.snapshot();assert.equal(x.attempts[0].conclusion,'success');assert.equal(x.events.length,1);}finally{h.close();}});
+test('bounded history and activity visibility',()=>{const h=createHistory();try{for(let i=0;i<22;i++)h.observe(Array.from({length:50},(_,j)=>row(i*50+j+1)),t(i));const x=h.snapshot();assert.equal(x.attempts.length,1000);assert.equal(x.events.length,200);assert.ok(x.attempts.every(r=>r.id>100));}finally{h.close();}});
+test('audit action vocabulary and invalid identifiers enforced',()=>{const h=createHistory();try{assert.throws(()=>h.recordAction(1,1,'deploy',t(0)));assert.throws(()=>h.recordAction(-1,1,'cancel_requested',t(0)));h.recordAction(1,1,'cancel_requested',t(0));h.recordAction(1,1,'cancel_uncertain',t(1));assert.deepEqual(h.snapshot().events.map(x=>x.kind),['cancel_uncertain','cancel_requested']);}finally{h.close();}});
+test('background startup collects real adapter observations without browser overview request; write outcome unknown is recorded',async()=>{
+ const port=18789,base=`http://127.0.0.1:${port}`;let writes=0,reads=0;const server=createMonitor({port,controls:true,background:true,request:async(p,m='GET')=>{if(m==='POST'){writes++;throw Error('secret upstream failure');}if(p.includes('/actions/runs?')){reads++;return {workflow_runs:[row()]};}if(p.includes('/actions/runners?'))return{runners:[]};if(p.endsWith('/actions/runs/1'))return row();throw Error('unexpected');}});await new Promise(r=>server.listen(port,'127.0.0.1',r));const get=(p,o={})=>fetch(base+p,{...o,headers:{'X-RepX-Monitor':'1',...o.headers}});try{assert.equal(reads,1);const a=await(await get('/api/archive')).json();assert.equal(a.attempts.length,1);assert.equal(a.backgroundState,'connected');const nonce=(await(await get('/api/session')).json()).nonce;const response=await get('/api/cancel',{method:'POST',headers:{'Content-Type':'application/json',Origin:base,'X-RepX-Session':nonce},body:JSON.stringify({id:1,attempt:1,confirm:'CANCEL 1'})});assert.equal(response.status,502);assert.match(await response.text(),/outcome unknown/i);assert.equal(writes,1);const b=await(await get('/api/archive')).json();assert.deepEqual(b.events.slice(0,2).map(e=>e.kind),['cancel_uncertain','cancel_requested']);assert.equal((await fetch(base+'/api/archive')).status,403);}finally{server.closeAllConnections();await new Promise(r=>server.close(r));}
+});
