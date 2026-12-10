@@ -5,12 +5,15 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { RELEASE_VERSION } from '../release-info.mjs';
 
 const exec = promisify(execFile);
-const studioRoot = 'D:\\WorkStation\\RepX-CI-Studio-Premium-v8.1';
+const studioRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const winDir = path.join(studioRoot, 'windows');
 const scripts = [
+  'Studio-Common.ps1',
   'Start-Studio.ps1',
   'Stop-Studio.ps1',
   'Restart-Studio.ps1',
@@ -26,7 +29,7 @@ async function ps(args) {
   });
 }
 
-test('all 6 lifecycle PowerShell scripts parse cleanly and enforce least-privilege & loopback rules', async () => {
+test('all lifecycle PowerShell scripts parse cleanly and enforce least-privilege & canonical identity rules', async () => {
   for (const name of scripts) {
     const full = path.join(winDir, name);
     const src = readFileSync(full, 'utf8');
@@ -37,10 +40,17 @@ test('all 6 lifecycle PowerShell scripts parse cleanly and enforce least-privile
     ]);
     assert.match(stdout, /AST_OK/);
   }
+  const commonSrc = readFileSync(path.join(winDir, 'Studio-Common.ps1'), 'utf8');
+  assert.match(commonSrc, /Test-IsOwnedStudioProcess/);
+  assert.match(commonSrc, /CreationDateUtc/);
+  assert.doesNotMatch(commonSrc, /\*server\.mjs\*|\*createMonitor\*/);
   const startSrc = readFileSync(path.join(winDir, 'Start-Studio.ps1'), 'utf8');
   assert.match(startSrc, /WindowsBuiltInRole\]::Administrator/);
   assert.match(startSrc, /127\.0\.0\.1/);
   assert.match(startSrc, /Rotate-StudioLog/);
+  const stopSrc = readFileSync(path.join(winDir, 'Stop-Studio.ps1'), 'utf8');
+  assert.match(stopSrc, /Test-IsOwnedStudioProcess/);
+  assert.doesNotMatch(stopSrc, /\*server\.mjs\*|\*createMonitor\*/);
   const installSrc = readFileSync(path.join(winDir, 'Install-StudioStartup.ps1'), 'utf8');
   assert.match(installSrc, /RunLevel Limited/);
   assert.match(installSrc, /WindowsBuiltInRole\]::Administrator/);
@@ -52,7 +62,7 @@ test('Install-StudioStartup.ps1 -WhatIf and Uninstall-StudioStartup.ps1 -WhatIf 
   assert.match(s1, /RunLevel=Limited/);
   const { stdout: s2 } = await ps(['-File', path.join(winDir, 'Uninstall-StudioStartup.ps1'), '-WhatIf']);
   assert.match(s2, /WHATIF: Unregister-ScheduledTask/);
-  const { stdout: check } = await ps(['-Command', "if (Get-ScheduledTask -TaskName 'RepX-DevOps-Studio-V14' -ErrorAction SilentlyContinue) { 'REGISTERED' } else { 'ABSENT' }"]);
+  const { stdout: check } = await ps(['-Command', "if (Get-ScheduledTask -TaskName 'RepX-DevOps-Studio-V15' -ErrorAction SilentlyContinue) { 'REGISTERED' } else { 'ABSENT' }"]);
   assert.equal(check.trim(), 'ABSENT');
 });
 
@@ -77,8 +87,12 @@ test('isolated detached Start -> Status -> duplicate-Start no-op -> Restart -> S
     ]);
     const st = JSON.parse(statusJson.trim());
     assert.equal(st.running, true);
+    assert.equal(st.lifecycleState, 'running');
     assert.equal(st.pid, pid1);
-    assert.equal(st.releaseVersion, '14.1.2');
+    assert.equal(st.ownedByThisStudio, true);
+    assert.equal(st.releaseVersion, RELEASE_VERSION);
+    assert.equal(path.resolve(st.studioDir).toLowerCase(), path.resolve(studioRoot).toLowerCase());
+    assert.equal(existsSync(path.join(dataDir, 'history.sqlite')), true);
 
     // Duplicate-instance guard: second Start returns ALREADY_RUNNING with same PID
     const { stdout: dupOut } = await ps([
@@ -95,25 +109,64 @@ test('isolated detached Start -> Status -> duplicate-Start no-op -> Restart -> S
       '-DataDir', dataDir,
     ]);
     assert.match(restartOut, /STARTED PID=\d+/);
+
+    // Stop marks intentional stop in state file
+    const { stdout: stopOut } = await ps([
+      '-File', path.join(winDir, 'Stop-Studio.ps1'),
+      '-Port', String(port),
+      '-DataDir', dataDir,
+    ]);
+    assert.match(stopOut, new RegExp(`STOPPED PORT=${port}`));
+
+    const { stdout: stoppedJson } = await ps([
+      '-File', path.join(winDir, 'Get-StudioStatus.ps1'),
+      '-Port', String(port),
+      '-DataDir', dataDir,
+      '-Json',
+    ]);
+    const stopped = JSON.parse(stoppedJson.trim());
+    assert.equal(stopped.running, false);
+    assert.equal(stopped.lifecycleState, 'stopped_intentionally');
+    assert.ok(stopped.stoppedAt);
   } finally {
     await ps(['-File', path.join(winDir, 'Stop-Studio.ps1'), '-Port', String(port), '-DataDir', dataDir]).catch(() => {});
     rmSync(dataDir, { recursive: true, force: true });
   }
 });
 
-test('Start-Studio.ps1 detects port conflict without terminating unrelated process', async () => {
+test('Start-Studio.ps1 and Stop-Studio.ps1 detect port conflict without terminating unrelated node process', async () => {
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'repx-studio-conflict-'));
   const port = 18794;
   const dummy = http.createServer((_req, res) => { res.writeHead(200); res.end('unrelated'); });
   await new Promise((r) => dummy.listen(port, '127.0.0.1', r));
   try {
-    let failed = false;
+    let startFailed = false;
     try {
       await ps(['-File', path.join(winDir, 'Start-Studio.ps1'), '-Port', String(port), '-DataDir', dataDir]);
     } catch {
-      failed = true;
+      startFailed = true;
     }
-    assert.equal(failed, true);
+    assert.equal(startFailed, true);
+
+    let stopRefused = false;
+    try {
+      await ps(['-File', path.join(winDir, 'Stop-Studio.ps1'), '-Port', String(port), '-DataDir', dataDir]);
+    } catch {
+      stopRefused = true;
+    }
+    assert.equal(stopRefused, true);
+
+    const { stdout: conflictJson } = await ps([
+      '-File', path.join(winDir, 'Get-StudioStatus.ps1'),
+      '-Port', String(port),
+      '-DataDir', dataDir,
+      '-Json',
+    ]);
+    const st = JSON.parse(conflictJson.trim());
+    assert.equal(st.running, false);
+    assert.equal(st.portConflict, true);
+    assert.equal(st.lifecycleState, 'port_conflict');
+
     const res = await fetch(`http://127.0.0.1:${port}/`);
     assert.equal(res.status, 200);
     assert.equal(await res.text(), 'unrelated');

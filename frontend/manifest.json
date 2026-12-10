@@ -21,5 +21,7 @@
   "20-delivery-view.js",
   "21-workspace-preferences.js",
   "22-analytics-intelligence-view.js",
-  "23-adaptive-overview.js"
+  "23-adaptive-overview.js",
+  "24-agent-orchestration.js",
+  "25-validation-lab.js"
 ]

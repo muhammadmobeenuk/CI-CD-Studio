@@ -26,4 +26,19 @@ function renderLiveWorkspace(){
 $('liveJobPicker').onchange=renderLiveWorkspace;$('liveStepSearch').oninput=renderLiveWorkspace;$('liveStepFilter').onchange=renderLiveWorkspace;
 $('liveInspectLog').onclick=()=>{const id=$('liveJobPicker').value;if($('liveInspectLog').disabled||!Array.from($('logJob').options).some(o=>o.value===id))return;$('logJob').value=id;$('logJob').dispatchEvent(new Event('change'));$('logJob').focus();};
 $('liveLogTop').onclick=()=>{$('logOutput').scrollTop=0;};$('liveLogBottom').onclick=()=>{$('logOutput').scrollTop=$('logOutput').scrollHeight;};
+$('liveJumpError')?.addEventListener('click',()=>{
+ const pre=$('logOutput');if(!loadedLog||!pre)return;
+ const lines=(pre.textContent||'').split('\n');
+ const idx=lines.findIndex(l=>/(?:error:|failed|exception|assert|fatal|err!|ERR_)/i.test(l));
+ if(idx<0){set('logMatches','No matching failure marker in visible log lines.');return;}
+ const ratio=lines.length>1?idx/(lines.length-1):0;
+ pre.scrollTop=Math.max(0,Math.floor(ratio*Math.max(0,pre.scrollHeight-pre.clientHeight)));
+ pre.focus({preventScroll:true});
+ set('logMatches',`Jumped near line ${idx+1} of ${lines.length}`);
+});
+$('liveCopyLog')?.addEventListener('click',async()=>{
+ if(!loadedLog)return;
+ try{await navigator.clipboard.writeText(loadedLog);set('logMatches','Copied server-redacted log excerpt to clipboard.');}
+ catch{set('logMatches','Clipboard unavailable; select text inside console to copy.');}
+});
 

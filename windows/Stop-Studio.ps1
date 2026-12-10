@@ -6,38 +6,78 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$RuntimeFile = Join-Path $DataDir "studio-runtime-$Port.json"
-$StopFlag = Join-Path $DataDir "studio-stop-$Port.flag"
-New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
-Set-Content -Path $StopFlag -Value (Get-Date).ToString('o') -Encoding ascii
+. (Join-Path $PSScriptRoot 'Studio-Common.ps1')
 
-function Stop-IfStudio([int]$TargetPid) {
-  if ($TargetPid -le 0) { return }
-  $p = Get-CimInstance Win32_Process -Filter "ProcessId=$TargetPid" -ErrorAction SilentlyContinue
-  if (-not $p -or -not $p.CommandLine) { return }
-  if ($p.CommandLine -like '*Start-Studio.ps1*' -or $p.CommandLine -like '*server.mjs*' -or $p.CommandLine -like '*createMonitor*') {
-    Stop-Process -Id $TargetPid -Force -ErrorAction SilentlyContinue
+$StudioDir = Get-StudioCanonicalPath (Split-Path -Parent $PSScriptRoot)
+$DataDir = Get-StudioCanonicalPath $DataDir
+$RuntimeFile = Join-Path $DataDir "studio-runtime-$Port.json"
+$StateFile = Join-Path $DataDir "studio-state-$Port.json"
+$StopFlag = Join-Path $DataDir "studio-stop-$Port.flag"
+
+New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+Set-Content -LiteralPath $StopFlag -Value (Get-Date).ToUniversalTime().ToString('o') -Encoding ascii
+
+$meta = Read-StudioJsonSafe $RuntimeFile
+$stoppedAny = $false
+$previousPid = $null
+$instanceId = if ($null -ne $meta -and $meta.PSObject.Properties['instanceId']) { [string]$meta.instanceId } else { '' }
+
+if ($null -ne $meta) {
+  if ($meta.PSObject.Properties['supervisorPid'] -and $meta.supervisorPid) {
+    $supPid = [int]$meta.supervisorPid
+    $supCreated = if ($meta.PSObject.Properties['supervisorCreationDate']) { [string]$meta.supervisorCreationDate } else { '' }
+    $supInfo = Get-StudioProcessInfo $supPid
+    if (Test-IsOwnedStudioProcess -ProcInfo $supInfo -StudioDir $StudioDir -Port $Port -Role 'supervisor' -ExpectedInstanceId $instanceId -ExpectedCreationDate $supCreated) {
+      Stop-Process -Id $supPid -Force -ErrorAction SilentlyContinue
+      $stoppedAny = $true
+    }
+  }
+  if ($meta.PSObject.Properties['pid'] -and $meta.pid) {
+    $srvPid = [int]$meta.pid
+    $previousPid = $srvPid
+    $srvCreated = if ($meta.PSObject.Properties['processCreationDate']) { [string]$meta.processCreationDate } else { '' }
+    $srvInfo = Get-StudioProcessInfo $srvPid
+    if (Test-IsOwnedStudioProcess -ProcInfo $srvInfo -StudioDir $StudioDir -Port $Port -Role 'server' -ExpectedInstanceId $instanceId -ExpectedCreationDate $srvCreated) {
+      Stop-Process -Id $srvPid -Force -ErrorAction SilentlyContinue
+      $stoppedAny = $true
+    }
   }
 }
 
-if (Test-Path $RuntimeFile) {
-  try {
-    $meta = Get-Content $RuntimeFile -Raw | ConvertFrom-Json
-    if ($meta.supervisorPid) { Stop-IfStudio ([int]$meta.supervisorPid) }
-    if ($meta.pid) { Stop-IfStudio ([int]$meta.pid) }
-  } catch {}
+$listenPid = Get-StudioListeningPid $Port
+if ($null -ne $listenPid) {
+  $listenInfo = Get-StudioProcessInfo $listenPid
+  if (Test-IsOwnedStudioProcess -ProcInfo $listenInfo -StudioDir $StudioDir -Port $Port -Role 'server') {
+    $previousPid = $listenPid
+    Stop-Process -Id $listenPid -Force -ErrorAction SilentlyContinue
+    $stoppedAny = $true
+  } else {
+    $procName = if ($listenInfo) { $listenInfo.Name } else { 'unknown' }
+    Remove-Item -LiteralPath $StopFlag -Force -ErrorAction SilentlyContinue
+    Write-Error "REFUSED_STOP: Port $Port is held by PID=$listenPid ($procName) which is not owned by Studio at $StudioDir."
+    exit 2
+  }
 }
 
-$conn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($conn) { Stop-IfStudio ([int]$conn.OwningProcess) }
-
-for ($i = 0; $i -lt 20; $i++) {
-  $still = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
-  if (-not $still) { break }
+for ($i = 0; $i -lt 25; $i++) {
+  if ($null -eq (Get-StudioListeningPid $Port)) { break }
   Start-Sleep -Milliseconds 200
 }
 
-Remove-Item $RuntimeFile -Force -ErrorAction SilentlyContinue
-Remove-Item $StopFlag -Force -ErrorAction SilentlyContinue
+$nowIso = (Get-Date).ToUniversalTime().ToString('o')
+Write-StudioJsonAtomic $StateFile ([ordered]@{
+  state = 'stopped_intentionally'
+  previousPid = $previousPid
+  instanceId = if ($instanceId) { $instanceId } else { $null }
+  port = $Port
+  studioDir = $StudioDir
+  dataDir = $DataDir
+  stoppedAt = $nowIso
+  updatedAt = $nowIso
+  stoppedProcess = $stoppedAny
+})
+
+Remove-Item -LiteralPath $RuntimeFile -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $StopFlag -Force -ErrorAction SilentlyContinue
 Write-Output "STOPPED PORT=$Port"
 exit 0

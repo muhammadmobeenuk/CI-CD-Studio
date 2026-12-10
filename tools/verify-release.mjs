@@ -6,9 +6,14 @@ import {RELEASE_VERSION} from '../release-info.mjs';
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 // Checks shipped files against a release manifest, not authenticity. Run before migration.
-export async function verifyRelease(directory=root){
+export async function verifyRelease(directory=root,{requiredFiles=[
+ 'app.js','index.html','server.mjs','start-ci-monitor.cmd',
+ 'tools/build-frontend.mjs','tools/stage-release.mjs','acceptance/check.mjs',
+ 'v15-start-here.md','release-info.mjs','redact.mjs','orchestration-store.mjs',
+ 'state-machine.mjs','antigravity-adapter.mjs','validation-engine.mjs','antigravity/hook-relay.mjs'
+]}={}){
  const base=await realpath(directory),manifestPath=path.join(base,'RELEASE-MANIFEST.json');
- const info=await lstat(manifestPath);if(!info.isFile()||info.isSymbolicLink()||info.size>1024*1024)throw Error('Invalid release manifest file');
+ const info=await lstat(manifestPath);if(!info.isFile()||info.isSymbolicLink()||info.size>2*1024*1024)throw Error('Invalid release manifest file');
  const m=JSON.parse(await readFile(manifestPath,'utf8'));
  if(m.version!==RELEASE_VERSION||!Array.isArray(m.files)||!m.files.length||m.files.length>1000)throw Error('Invalid release manifest');
  const seen=new Set(),exact=new Set(),directories=new Set();
@@ -19,11 +24,13 @@ export async function verifyRelease(directory=root){
   for(let i=0;i<parts.length;i++){target=path.join(target,parts[i]);const stat=await lstat(target);if(stat.isSymbolicLink()||(i<parts.length-1?!stat.isDirectory():!stat.isFile()))throw Error(`Redirected or invalid release path: ${name}`);}
   const stat=await lstat(target);if(stat.size!==entry.bytes||digest(await readFile(target))!==entry.sha256)throw Error(`Release integrity mismatch: ${name}`);
  }
- for(const required of ['app.js','index.html','server.mjs','start-ci-monitor.cmd','tools/build-frontend.mjs','acceptance/check.mjs','v14-start-here.md','release-info.mjs'])if(!seen.has(required))throw Error(`Required release file absent: ${required}`);
+ for(const required of requiredFiles)if(!seen.has(required.toLowerCase()))throw Error(`Required release file absent: ${required}`);
  async function inventory(dir,prefix=''){for(const item of await readdir(dir,{withFileTypes:true})){const name=prefix+item.name;if(name==='RELEASE-MANIFEST.json')continue;if(item.isSymbolicLink())throw Error(`Unexpected release link: ${name}`);if(item.isDirectory()){if(!directories.has(name))throw Error(`Unexpected release directory: ${name}`);await inventory(path.join(dir,item.name),name+'/');}else if(!item.isFile()||!exact.has(name))throw Error(`Unexpected release file: ${name}`);}}
  await inventory(base);
  return {version:m.version,files:m.files.length};
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- try{const result=await verifyRelease();console.log(`Verified ${result.files} shipped files against V${result.version} manifest. This is not a signature or live acceptance.`);}catch(e){console.error(`Release verification failed: ${e.code?'Missing or unreadable release file.':e.message}`);process.exitCode=1;}
+ const dirArg=process.argv.find(x=>x.startsWith('--dir='));
+ const targetDir=dirArg?path.resolve(dirArg.slice(6)):root;
+ try{const result=await verifyRelease(targetDir);console.log(`Verified ${result.files} shipped files against V${result.version} manifest. This is not a signature or live acceptance.`);}catch(e){console.error(`Release verification failed: ${e.code?'Missing or unreadable release file.':e.message}`);process.exitCode=1;}
 }
