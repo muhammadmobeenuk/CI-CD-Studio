@@ -1,0 +1,102 @@
+{
+  "version": "14.1-acceptance",
+  "observedAt": "2026-12-09T01:57:21.566Z",
+  "repository": "muhammadmobeenuk/RepX-AI",
+  "result": "REVIEW",
+  "counts": {
+    "PASS": 15,
+    "FAIL": 0,
+    "REVIEW": 1
+  },
+  "checks": [
+    {
+      "name": "Read-only Studio session",
+      "status": "PASS",
+      "detail": "Expected release and repository; remote mutation controls disabled. Local workspace edits remain available."
+    },
+    {
+      "name": "Required API header",
+      "status": "PASS",
+      "detail": "HTTP 403"
+    },
+    {
+      "name": "Cross-origin rejection",
+      "status": "PASS",
+      "detail": "HTTP 403"
+    },
+    {
+      "name": "Security response headers",
+      "status": "PASS",
+      "detail": "Frame, cache, content type and CSP checks."
+    },
+    {
+      "name": "GitHub observation",
+      "status": "PASS",
+      "detail": "50 observed runs; 0s old."
+    },
+    {
+      "name": "Runner inventory",
+      "status": "PASS",
+      "detail": "1 visible runners; 1 expected runner online."
+    },
+    {
+      "name": "Exact run identity",
+      "status": "PASS",
+      "detail": "Run 48185474014, workflow 417104074, attempt 1, SHA 7ea08af39ffd verified."
+    },
+    {
+      "name": "Observed job inventory",
+      "status": "PASS",
+      "detail": "1 completed jobs and their step outcomes agree with the exact GitHub attempt."
+    },
+    {
+      "name": "Runtime security limits",
+      "status": "PASS",
+      "detail": "Read-only mode, 90-second scope, upstream and cache bounds."
+    },
+    {
+      "name": "Local history",
+      "status": "PASS",
+      "detail": "History endpoint readable; check UI counts separately."
+    },
+    {
+      "name": "Background observer",
+      "status": "PASS",
+      "detail": "Background connection reported."
+    },
+    {
+      "name": "Infrastructure measurements",
+      "status": "PASS",
+      "detail": "Host memory range validation."
+    },
+    {
+      "name": "D: drive telemetry",
+      "status": "PASS",
+      "detail": "Drive response present."
+    },
+    {
+      "name": "Hyper-V telemetry",
+      "status": "REVIEW",
+      "detail": "Unavailable; do not elevate Studio."
+    },
+    {
+      "name": "Release library inventory",
+      "status": "PASS",
+      "detail": "Library endpoint available; compare migration counts manually."
+    },
+    {
+      "name": "Notification feed",
+      "status": "PASS",
+      "detail": "Local feed readable; actual desktop delivery requires manual verification."
+    }
+  ],
+  "manualRequired": [
+    "Compare real GitHub status and job steps in browser.",
+    "Check tray alert delivery and reconnect behavior.",
+    "Compare Windows Task Manager and Hyper-V readings; no elevation.",
+    "Verify offline backup, recovery inspection export, migration counts and staging generation if applicable.",
+    "Review all 14 workspaces using V13.10-WORKSTATION-ACCEPTANCE.md; check graph storage, SHA-256, keyboard/screen reader and sustained performance.",
+    "Review billing externally; no remote writes performed.",
+    "Actual deployment, retry and cancellation are not tested."
+  ]
+}

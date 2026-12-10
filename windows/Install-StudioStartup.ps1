@@ -1,0 +1,35 @@
+param(
+  [string]$TaskName = 'RepX-DevOps-Studio-V14',
+  [int]$Port = 8787,
+  [switch]$WhatIf
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+$principalCheck = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+if ($principalCheck.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  Write-Error 'Refusing to register Studio startup task as Administrator. Run as the standard non-administrator user.'
+  exit 1
+}
+
+$StartScript = Join-Path $PSScriptRoot 'Start-Studio.ps1'
+$ActionArgs = "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File `"$StartScript`" -Port $Port"
+
+if ($WhatIf) {
+  Write-Output "WHATIF: Register-ScheduledTask -TaskName '$TaskName'"
+  Write-Output "  UserId: $env:USERNAME (LogonType=Interactive, RunLevel=Limited)"
+  Write-Output "  Trigger: AtLogOn (User=$env:USERNAME)"
+  Write-Output "  Execute: powershell.exe $ActionArgs"
+  Write-Output "  Settings: AllowStartIfOnBatteries, DontStopIfGoingOnBatteries, ExecutionTimeLimit=00:00:00, RestartCount=3, RestartInterval=00:01:00"
+  exit 0
+}
+
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $ActionArgs
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
+
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'RepX DevOps Studio V14.1.2 local loopback monitor (least-privilege user task)' -Force | Out-Null
+Write-Output "REGISTERED TaskName=$TaskName User=$env:USERNAME RunLevel=Limited"
+exit 0

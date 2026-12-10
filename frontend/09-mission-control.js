@@ -1,7 +1,8 @@
 // Mission Control reads only existing observed state and existing local telemetry endpoints.
 function uxRenderMission(){
  const root=$('uxActivity');if(!root)return;
- const ordered=[...runs].sort((a,b)=>(Date.parse(b.updated_at)||0)-(Date.parse(a.updated_at)||0)).slice(0,5);
+ const activeRank=r=>r?.status==='in_progress'?0:['queued','waiting','pending','requested'].includes(r?.status)?1:2;
+ const ordered=[...runs].sort((a,b)=>activeRank(a)-activeRank(b)||(Date.parse(b.updated_at)||0)-(Date.parse(a.updated_at)||0)).slice(0,5);
  const note=!lastOverviewAt?'Awaiting GitHub observations':stale?'Last observation · stale':'Latest observed updates · '+date(lastOverviewAt);
  set('uxActivityNote',note);const focused=document.activeElement?.closest('#uxActivity [data-ux-run]')?.dataset.uxRun;
  root.innerHTML=ordered.length?ordered.map(r=>`<button type="button" data-ux-run="${Number(r.id)}"><i class="dot ${sm(code(r))[0]}"></i><span><b>${esc(r.display_title||r.name||'Workflow run')}</b><small>${esc(sm(code(r))[2])} · ${esc(r.head_branch||'Unknown branch')} · #${Number(r.id)}</small></span><small>${esc(date(r.updated_at))}</small></button>`).join(''):'<p class="empty">No observed runs.</p>';
@@ -11,7 +12,8 @@ function uxRenderMission(){
 function uxRenderResources(data){
  const h=data?.host||{},disk=data?.drive||{};
  for(const [id,value] of [['uxCpu',h.cpuPercent],['uxMemory',percentUsed(h.totalBytes,h.freeBytes)],['uxDisk',percentUsed(disk.totalBytes,disk.freeBytes)]]){const ok=finite(value)&&value<=100;set(id,ok?value.toFixed(1)+'%':'—');const bar=$(id+'Bar');bar.hidden=!ok;if(ok)bar.value=value;else bar.removeAttribute('value');}
- set('uxResourceNote',data?.observedAt?'Local sample · '+date(data.observedAt):'Local measurements unavailable');$('uxTrend').replaceChildren(...[...$('resourceChart').childNodes].map(n=>n.cloneNode(true)));anRenderResource(data);
+ const gt=data?.guestTelemetry,adm=data?.admission;const vmSummary=gt?.state==='available'?` · VM RAM ${gib(gt.ramUsedBytes)}/${gib(gt.ramTotalBytes)} (${gib(gt.ramAvailableBytes)} free) · Swap ${gib(gt.swapUsedBytes)}/${gib(gt.swapTotalBytes)} · Runner ${gt.runnerService} · OOM ${gt.oomEvents} · Admission ${adm?.status||'unknown'}`:'';
+ set('uxResourceNote',(data?.observedAt?'Local sample · '+date(data.observedAt):'Local measurements unavailable')+vmSummary);$('uxTrend').replaceChildren(...[...$('resourceChart').childNodes].map(n=>n.cloneNode(true)));anRenderResource(data);
 }
 $('uxPrimary').hidden=!primaryScope;$('uxResources').hidden=!primaryScope;$('uxAssurance').hidden=!primaryScope;
 $('uxOpenStudio').onclick=()=>changeView('designer');$('uxHistory').onclick=()=>changeView('history');$('uxInfra').onclick=()=>changeView('infrastructure');$('uxRunEvidence').onclick=()=>changeView('pipeline');$('uxRunnerEvidence').onclick=()=>changeView('runners');$('uxAssurance').onclick=()=>changeView('assurance');

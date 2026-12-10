@@ -1,3 +1,11 @@
+# V14.1.2 — Detached background lifecycle & least-privilege startup scripts
+
+Added detached, non-administrator Windows lifecycle scripts (`Start-Studio.ps1`, `Stop-Studio.ps1`, `Restart-Studio.ps1`, `Get-StudioStatus.ps1`, `Install-StudioStartup.ps1`, `Uninstall-StudioStartup.ps1`) with duplicate-instance guard, non-destructive port-conflict detection, bounded log rotation, and controlled restart supervision.
+
+# V14.1.1 — Live CI synchronization repair (patch)
+
+Fixed initial/background overview polling that never ran (single-flight argument misuse), localhost Host acceptance with strict Host/Origin equality (DNS-rebinding and cross-origin rejection), query-string-safe routing with 3 s `?refresh=1` cooldown, active/queued runs prioritised, and separate read-only SSH VM telemetry (fixed command, `BatchMode`, `StrictHostKeyChecking=yes`, 3 s connect / 6 s total timeout) with admission state. Rollback package: `D:\WorkStation\RepX-CI-Backups\studio-v14.1-pre-sync-fix-2026-12-09`.
+
 # V14.1 — Security boundary hardening
 
 Exact observed SHA authorization, duplicate job/PR rejection, clock rollback cache revalidation, strict runner readiness, atomic no-overwrite archive publication. 161 Node tests passed serial and parallel; six browser fixtures passed including 98 integrated navigation checks. See `V14.1-START-HERE.md`.
