@@ -684,8 +684,8 @@
     },
     {
       "path": "tests/v15-release-staging.test.mjs",
-      "bytes": 3099,
-      "sha256": "4c54aa7af5e0363543943cb0e39158e1a2ed5d9f3980d5b747bbecb10be8241a"
+      "bytes": 3191,
+      "sha256": "6c4e1e3a941bddadcea33732202b0cf3f0963d973e3359ea0821f1bf0ed482f9"
     },
     {
       "path": "tests/v15-state-machine.test.mjs",
@@ -714,8 +714,8 @@
     },
     {
       "path": "tools/stage-release.mjs",
-      "bytes": 5859,
-      "sha256": "c53207ef64fd4435705c1eb7d52b24a8ba67a7bcdd7da23ccf23141ac72f4453"
+      "bytes": 5987,
+      "sha256": "d3aa030e93c76b3020edd19aae11f2c68d873f8f0b24b0ffbf7ee0497e146b73"
     },
     {
       "path": "tools/verify-release.mjs",

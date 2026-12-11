@@ -39,7 +39,7 @@ test('stageCleanRelease creates verified staging directory and clean installable
     if (process.platform === 'win32') {
       execFileSync(
         'powershell.exe',
-        ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${extractDir.replace(/'/g, "''")}' -Force`],
+        ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::ExtractToDirectory('${zipPath.replace(/'/g, "''")}', '${extractDir.replace(/'/g, "''")}')`],
         { windowsHide: true }
       );
       const verified = await verifyRelease(extractDir);

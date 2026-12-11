@@ -114,7 +114,7 @@ export async function stageCleanRelease({
             '-NoProfile',
             '-NonInteractive',
             '-Command',
-            `Compress-Archive -Path '${psStage}\\*' -DestinationPath '${psZip}' -CompressionLevel Optimal -Force`,
+            `$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory('${psStage}', '${psZip}', [System.IO.Compression.CompressionLevel]::Optimal, $false)`,
           ],
           { timeout: 120000, windowsHide: true }
         );
