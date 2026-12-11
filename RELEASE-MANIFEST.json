@@ -264,8 +264,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 208011,
-      "sha256": "37c755cefc47371ada8f22c78fdeadb39a8f042073f8a7dbd632d19369dbcc3a"
+      "bytes": 208173,
+      "sha256": "3717425399799bc47f499750afa2fa975e2fc997edefa4d0e9948f3d182eb1fe"
     },
     {
       "path": "infrastructure.mjs",
@@ -359,13 +359,13 @@
     },
     {
       "path": "Start-V13-Release-Check.cmd",
-      "bytes": 588,
-      "sha256": "8c413ab0d12dc4695b4bf0a348b53fe82a275bd52b20d665904b3cb42ff4d1c9"
+      "bytes": 571,
+      "sha256": "de92c40b23501e08a0d72dc2bdf703212ada952b210edeae21d04eeeb6a4fe04"
     },
     {
       "path": "Start-V14-Release-Check.cmd",
-      "bytes": 588,
-      "sha256": "8c413ab0d12dc4695b4bf0a348b53fe82a275bd52b20d665904b3cb42ff4d1c9"
+      "bytes": 571,
+      "sha256": "de92c40b23501e08a0d72dc2bdf703212ada952b210edeae21d04eeeb6a4fe04"
     },
     {
       "path": "Start-V15-Release-Check.cmd",
@@ -584,8 +584,8 @@
     },
     {
       "path": "tests/live-sync-and-vm-telemetry.test.mjs",
-      "bytes": 10711,
-      "sha256": "67ef845ba10a3b75b2fecbd3bf29745a67dcf888759f40b573f2c8a5520b9928"
+      "bytes": 10710,
+      "sha256": "1057020a00d1b543afafb98f0419044df02ad197ee7100c0385f1b3e84cff13c"
     },
     {
       "path": "tests/maintenance.test.mjs",
