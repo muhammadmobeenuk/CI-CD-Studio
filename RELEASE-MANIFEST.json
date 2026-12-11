@@ -1,5 +1,5 @@
 {
-  "version": "15.0.1",
+  "version": "15.0.2",
   "generatedFrom": "clean-staging",
   "files": [
     {
@@ -29,8 +29,8 @@
     },
     {
       "path": "antigravity-adapter.mjs",
-      "bytes": 21233,
-      "sha256": "3dea02aef9e0aa1301a9607a7ad13c4cd71de98c1f7d7ebd7df4fa97b89b1974"
+      "bytes": 22357,
+      "sha256": "e873d010d93c9190c5ef549c1c8675fa23eab42fbf0905abad0a270518e7090e"
     },
     {
       "path": "app.js",
@@ -39,8 +39,8 @@
     },
     {
       "path": "CHANGELOG.md",
-      "bytes": 25674,
-      "sha256": "a6420a0e168b6bad8027337bc8ae8522c6b4da02df89306cd41ad257c341f99e"
+      "bytes": 27568,
+      "sha256": "9ba6546b26ece60ee7f57d53a6e6063334385cc3cdb0074f043709c72c751082"
     },
     {
       "path": "delivery/verify-and-package.sh",
@@ -54,13 +54,13 @@
     },
     {
       "path": "docs/ANTIGRAVITY-INTEGRATION.md",
-      "bytes": 4127,
-      "sha256": "9c5fdd00d9a56a2c17c3a2ad59a6a909895f3f789110b8c5a986d78e145d585c"
+      "bytes": 4377,
+      "sha256": "f752bbc096df2bbfcc8e8d1e5d1ce420fa88d869a11c537da49af99bf0fe0e2f"
     },
     {
       "path": "docs/ARCHITECTURE-V15.md",
-      "bytes": 6349,
-      "sha256": "ea91930edbd3814459fb27f4799a796c7850f0c109b5e5a2456ed09b6a181449"
+      "bytes": 6470,
+      "sha256": "c948faf0caae7cacbe9aef0605bbc1d78f9171db7a85f05395504ec5e3463ec2"
     },
     {
       "path": "docs/MIGRATION-AND-RECOVERY.md",
@@ -69,13 +69,13 @@
     },
     {
       "path": "docs/SECURITY-AND-LIMITATIONS.md",
-      "bytes": 5412,
-      "sha256": "43c0f2d0303640417d01423515ab9b52f7d9157e0239c9469bd85675bd8063e5"
+      "bytes": 5604,
+      "sha256": "71bff2bc90f833ce893ca18317b552580b6cdd59ceab51c10e225294c0f1f239"
     },
     {
       "path": "docs/V15-FINAL-ACCEPTANCE-REPORT.md",
-      "bytes": 20240,
-      "sha256": "352311f93bde3aff8b4b3ecbc7e4fb259acbaf14cc709250d64f3d7d685d04e9"
+      "bytes": 22157,
+      "sha256": "c6fd88502206425e307889c78cac8bc97cb2447684b4e7860ba6dae1a1682d01"
     },
     {
       "path": "evidence.mjs",
@@ -265,7 +265,7 @@
     {
       "path": "index.html",
       "bytes": 208011,
-      "sha256": "b7ca8357dba66499c3cdb491874c63b03964ce60c8e0603d2e57f28814eefeb3"
+      "sha256": "37c755cefc47371ada8f22c78fdeadb39a8f042073f8a7dbd632d19369dbcc3a"
     },
     {
       "path": "infrastructure.mjs",
@@ -279,8 +279,8 @@
     },
     {
       "path": "orchestration-store.mjs",
-      "bytes": 39125,
-      "sha256": "90794adb03c8fd5ef3a1ee196f8c756c7cafc75fed5983ee39a4e48794181c0f"
+      "bytes": 39164,
+      "sha256": "3437ac1e7c10d31de5bfce745ae7625a02bd788dd399fff5cb086f441b07c6a7"
     },
     {
       "path": "pipelines.mjs",
@@ -310,7 +310,7 @@
     {
       "path": "release-info.mjs",
       "bytes": 155,
-      "sha256": "3dfaffca6e40868eadf598e0c90365800560f3260905568f8cb37d2ed8ed769d"
+      "sha256": "f24b28f0046aa840ed60be18324a5eb5aa6b1162f05f246c1e072ab722a9aad9"
     },
     {
       "path": "retry-policy.mjs",
@@ -319,8 +319,8 @@
     },
     {
       "path": "server.mjs",
-      "bytes": 70972,
-      "sha256": "685b1177be09dfb967d9f9fc45f0a1a52654ced16058e429d822156415433d21"
+      "bytes": 74336,
+      "sha256": "59a6e861a31081828f6cf15342424eda972b3e83702a03bc053ed8b2065ce0de"
     },
     {
       "path": "Start-CI-Controls.cmd",
@@ -649,8 +649,8 @@
     },
     {
       "path": "tests/studio-lifecycle.test.mjs",
-      "bytes": 7339,
-      "sha256": "2dfd10279912e846a60d716a421e9c95faa1da63cebecfcbb2950f94246b2b2d"
+      "bytes": 8397,
+      "sha256": "e3e388bfee2116b0c82ed91141ffa96f58ca7749c30e69e14101f3fc24a5a547"
     },
     {
       "path": "tests/v14-identity.test.mjs",
@@ -668,6 +668,11 @@
       "sha256": "bc3ae124ebe6ee6f155c8df0f7db9118cc46d49828ce8618883a138193df76c8"
     },
     {
+      "path": "tests/v15-gold-certification.test.mjs",
+      "bytes": 21402,
+      "sha256": "732ca8808692c53e89e9d9111de8fab8fab3fcd7482c40806ee8c87002733eba"
+    },
+    {
       "path": "tests/v15-premerge-remediation.test.mjs",
       "bytes": 41334,
       "sha256": "122ae2db1db34fcf15b6b58dcdc2a16bc3b058ee7e17ab034ece759290c16e10"
@@ -679,8 +684,8 @@
     },
     {
       "path": "tests/v15-release-staging.test.mjs",
-      "bytes": 2777,
-      "sha256": "7052a7db6ff8ee0c23b2a01858dc95ac5f060c7d53ddc2b4cdd9bff3aeef507a"
+      "bytes": 3099,
+      "sha256": "4c54aa7af5e0363543943cb0e39158e1a2ed5d9f3980d5b747bbecb10be8241a"
     },
     {
       "path": "tests/v15-state-machine.test.mjs",
@@ -879,8 +884,8 @@
     },
     {
       "path": "V15-START-HERE.md",
-      "bytes": 5452,
-      "sha256": "32c63a5fad44b3249c22ec8cad2cb9da2ab7e56ff2761700cb1ebbd84e309ea0"
+      "bytes": 5998,
+      "sha256": "4c90911088208fcfa8114fccb95ee0ab574618a38fe700c8f28b3253d90b3ee7"
     },
     {
       "path": "V8.1-START-HERE.md",
@@ -899,8 +904,8 @@
     },
     {
       "path": "windows/CI-Tray.ps1",
-      "bytes": 2595,
-      "sha256": "cfdafbf598888f276773e6391ce4c04ba5c1e2cb9b9823bb7ef45b9a66f9a4f8"
+      "bytes": 3189,
+      "sha256": "474e9d913afd4fc6d92c752ea5d896200fae3fc97409ed5c43162d2bf5abd418"
     },
     {
       "path": "windows/Get-StudioStatus.ps1",
@@ -924,8 +929,8 @@
     },
     {
       "path": "windows/Start-Studio.ps1",
-      "bytes": 10847,
-      "sha256": "d136940b7aad1cd6de295c4fc419111ad11fe9c54cdb9dbb569576ed5b70120a"
+      "bytes": 11174,
+      "sha256": "d2187b4e338325e92bc848f6f65519ac5312cb2169be3a48f76c9c8b85556707"
     },
     {
       "path": "windows/Stop-Studio.ps1",

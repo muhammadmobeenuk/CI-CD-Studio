@@ -859,12 +859,13 @@ export function createOrchestrationStore(filename = ':memory:') {
 
     createApproval(a) {
       const t = a.createdAt || nowIso();
+      const approvalId = a.approvalId || `appr-${randomUUID().slice(0, 12)}`;
       return transaction(() => {
         db.prepare(`
           INSERT INTO approvals(approval_id, task_id, attempt_id, validation_id, scope, decision, repository, branch, commit_sha, evidence_digest, gate_config_version, gate_config_digest, note, actor, created_at, invalidated_at, invalidated_reason)
           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         `).run(
-          a.approvalId || `appr-${randomUUID().slice(0, 12)}`,
+          approvalId,
           a.taskId,
           a.attemptId || null,
           a.validationId,
@@ -882,7 +883,7 @@ export function createOrchestrationStore(filename = ':memory:') {
           null,
           null
         );
-        return mapApproval(db.prepare('SELECT * FROM approvals ORDER BY rowid DESC LIMIT 1').get());
+        return mapApproval(db.prepare('SELECT * FROM approvals WHERE approval_id=?').get(approvalId));
       });
     },
 

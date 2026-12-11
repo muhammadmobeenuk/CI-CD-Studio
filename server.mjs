@@ -277,6 +277,9 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       if(b.gateProfileId&&!matchedProfile)return send(400,{error:`Unknown gate profile: ${b.gateProfileId}`});
       const gateProfileId=matchedProfile?.id||'ci-cd-studio';
       const taskRepo=validRepository(b.repository)?b.repository:(validRepository(matchedProfile?.repository)?matchedProfile.repository:repository);
+      if(matchedProfile?.repository&&!matchedProfile.allowLocalOnlyRepo&&taskRepo.toLowerCase()!==matchedProfile.repository.toLowerCase()){
+       return send(409,{error:`Gate profile "${matchedProfile.id}" is bound to repository "${matchedProfile.repository}", not "${taskRepo}"`});
+      }
       if(b.connectionId){assertConnectionOwnership({repoPath},b.connectionId);}
       const maxRepairs=Number.isSafeInteger(b.maxRepairs)&&b.maxRepairs>=1&&b.maxRepairs<=10?b.maxRepairs:3;
       const taskId=`task-${randomUUID().slice(0,12)}`;
@@ -333,8 +336,12 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       if(b.gateProfileId&&profileErrors[b.gateProfileId])return send(400,{error:profileErrors[b.gateProfileId]});
       const profiles=validationEngine.listProfiles();
       const nextProfileId=b.gateProfileId||task.gateProfileId;
-      if(!profiles.some(p=>p.id===nextProfileId))return send(400,{error:`Unknown gate profile: ${nextProfileId}`});
+      const nextMatchedProfile=profiles.find(p=>p.id===nextProfileId);
+      if(!nextMatchedProfile)return send(400,{error:`Unknown gate profile: ${nextProfileId}`});
       const nextRepo=validRepository(b.repository)?b.repository:task.repository;
+      if(nextMatchedProfile.repository&&!nextMatchedProfile.allowLocalOnlyRepo&&nextRepo.toLowerCase()!==nextMatchedProfile.repository.toLowerCase()){
+       return send(409,{error:`Gate profile "${nextMatchedProfile.id}" is bound to repository "${nextMatchedProfile.repository}", not "${nextRepo}"`});
+      }
       const rebindReason=b.reason||`Explicit task rebind (${nextProfileId}, ${nextBranch}@${nextSha.slice(0,12)})`;
       orchestration.invalidateApprovalsForTask(task.taskId,rebindReason,'human_operator');
       orchestration.invalidateValidationsForTask(task.taskId,rebindReason);
@@ -362,14 +369,24 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
        orchestration.invalidateApprovalsForTask(task.taskId,'Revision changed at manual handoff','human_operator');
        orchestration.invalidateValidationsForTask(task.taskId,'Revision changed at manual handoff');
       }
+      const attemptHasValidation=task.currentAttemptId&&orchestration.listValidationRuns(task.taskId,20).some(v=>v.attemptId===task.currentAttemptId&&!['RUNNING','PENDING'].includes(v.status));
+      let handoffAttemptId=task.currentAttemptId;
+      let handoffAttemptUpdates={};
+      if(sha!==task.currentSha&&(['EVIDENCE_STALE','FAILED'].includes(task.state)||attemptHasValidation)){
+       const nextAttemptNum=task.attemptCount+1;
+       const newAttemptId=`att-${randomUUID().slice(0,12)}`;
+       orchestration.createAttempt({attemptId:newAttemptId,taskId:task.taskId,attemptNumber:nextAttemptNum,kind:'handoff',revisionSha:sha,branch:task.branch,worktreePath:task.repoPath,conversationId:task.conversationId});
+       handoffAttemptId=newAttemptId;
+       handoffAttemptUpdates={attemptCount:nextAttemptNum};
+      }
       if(task.state==='IDLE'){
-       applyTransition(orchestration,{taskId:task.taskId,toState:'IMPLEMENTING',eventType:'manual_start',eventId:`mstart:${task.taskId}:${Date.now()}`,actor:'human_operator',reason:'Manual implementation start before handoff',newRevisionSha:sha});
+       applyTransition(orchestration,{taskId:task.taskId,toState:'IMPLEMENTING',eventType:'manual_start',eventId:`mstart:${task.taskId}:${Date.now()}`,actor:'human_operator',reason:'Manual implementation start before handoff',attemptId:handoffAttemptId,newRevisionSha:sha,taskUpdates:handoffAttemptUpdates});
       }else if(task.state==='REPAIR_AUTHORIZED'){
-       applyTransition(orchestration,{taskId:task.taskId,toState:'REPAIRING',eventType:'manual_repair_start',eventId:`mrep:${task.taskId}:${Date.now()}`,actor:'human_operator',reason:'Manual repair started before handoff',newRevisionSha:sha});
+       applyTransition(orchestration,{taskId:task.taskId,toState:'REPAIRING',eventType:'manual_repair_start',eventId:`mrep:${task.taskId}:${Date.now()}`,actor:'human_operator',reason:'Manual repair started before handoff',attemptId:handoffAttemptId,newRevisionSha:sha,taskUpdates:handoffAttemptUpdates});
        if(b.beginRepairOnly===true)return send(200,{task:orchestration.getTask(task.taskId)});
       }
-      const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'HANDOFF',eventType:'manual_handoff',eventId:`handoff:${task.taskId}:${Date.now()}:${randomUUID().slice(0,6)}`,actor:'human_operator',reason:b.reason||'Explicit human handoff for independent validation',newRevisionSha:sha});
-      if(task.currentAttemptId)orchestration.updateAttempt(task.currentAttemptId,{revisionSha:sha,handoffVerified:true,status:'handoff'});
+      const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'HANDOFF',eventType:'manual_handoff',eventId:`handoff:${task.taskId}:${Date.now()}:${randomUUID().slice(0,6)}`,actor:'human_operator',reason:b.reason||'Explicit human handoff for independent validation',attemptId:handoffAttemptId,newRevisionSha:sha,taskUpdates:handoffAttemptUpdates});
+      if(handoffAttemptId)orchestration.updateAttempt(handoffAttemptId,{revisionSha:sha,handoffVerified:true,status:'handoff'});
       return send(200,{task:tr.task});
      }
      if(pathname==='/api/orchestration/validate'){
@@ -411,11 +428,15 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       if(task.state!=='AWAITING_APPROVAL')return send(409,{error:`Cannot reject task in state ${task.state}; expected AWAITING_APPROVAL`});
       const val=b.validationId?orchestration.getValidationRun(b.validationId):orchestration.listValidationRuns(task.taskId,1)[0];
       if(val)assertValidationOwnership(task,val,{requireCurrentSha:true});
-      orchestration.invalidateApprovalsForTask(task.taskId,b.reason||'Rejected by human operator','human_operator');
-      if(val){
-       orchestration.createApproval({taskId:task.taskId,attemptId:task.currentAttemptId,validationId:val.validationId,scope:'local_revision',decision:'rejected',repository:task.repository,branch:task.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest||'',gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:b.reason||'Revision rejected by operator',actor:'human_operator'});
-      }
-      const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'FAILED',eventType:'operator_rejected',eventId:`reject:${task.taskId}:${Date.now()}`,actor:'human_operator',reason:b.reason||'Revision rejected by human operator',taskUpdates:{lastError:b.reason||'Rejected by operator'}});
+      const tr=orchestration.transaction(()=>{
+       const latest=orchestration.getTask(task.taskId);
+       if(!latest||latest.state!=='AWAITING_APPROVAL')throw Object.assign(Error(`Cannot reject task in state ${latest?.state}; expected AWAITING_APPROVAL`),{safe:true,status:409});
+       orchestration.invalidateApprovalsForTask(latest.taskId,b.reason||'Rejected by human operator','human_operator');
+       if(val){
+        orchestration.createApproval({taskId:latest.taskId,attemptId:latest.currentAttemptId,validationId:val.validationId,scope:'local_revision',decision:'rejected',repository:latest.repository,branch:latest.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest||'',gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:b.reason||'Revision rejected by operator',actor:'human_operator'});
+       }
+       return applyTransition(orchestration,{taskId:latest.taskId,toState:'FAILED',eventType:'operator_rejected',eventId:`reject:${latest.taskId}:${Date.now()}`,actor:'human_operator',reason:b.reason||'Revision rejected by human operator',taskUpdates:{lastError:b.reason||'Rejected by operator'}});
+      });
       return send(200,{task:tr.task});
      }
      if(pathname==='/api/orchestration/repair-authorize'){
@@ -479,9 +500,15 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       if(b.commitSha!==val.commitSha||b.evidenceDigest!==val.evidenceDigest)return send(409,{error:'Approval commit SHA or evidence digest does not match verified evidence'});
       const expectedShort=`APPROVE ${val.commitSha.slice(0,12)}`,expectedFull=`APPROVE ${val.commitSha}`;
       if(b.confirm!==expectedShort&&b.confirm!==expectedFull)return send(400,{error:`Typed confirmation required: ${expectedShort}`});
-      const approval=orchestration.createApproval({taskId:task.taskId,attemptId:task.currentAttemptId,validationId:val.validationId,scope:'local_revision',decision:'approved',repository:task.repository,branch:task.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest,gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:b.note||'Local revision approved by human operator',actor:'human_operator'});
-      const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'APPROVED',eventType:'local_revision_approved',eventId:`approve:${task.taskId}:${approval.approvalId}`,actor:'human_operator',reason:`Local revision ${val.commitSha.slice(0,12)} approved`,newRevisionSha:val.commitSha,payload:{validationId:val.validationId,evidenceDigest:val.evidenceDigest,gateConfigDigest:val.gateConfigDigest||null,approvalId:approval.approvalId}});
-      return send(200,{task:tr.task,approval});
+      const result=orchestration.transaction(()=>{
+       const latest=orchestration.getTask(task.taskId);
+       if(!latest||latest.state!=='AWAITING_APPROVAL')throw Object.assign(Error(`Task must be in AWAITING_APPROVAL to approve revision (current: ${latest?.state})`),{safe:true,status:409});
+       assertValidationOwnership(latest,val,{requireCurrentSha:true,requireCurrentAttempt:true});
+       const approval=orchestration.createApproval({taskId:latest.taskId,attemptId:latest.currentAttemptId,validationId:val.validationId,scope:'local_revision',decision:'approved',repository:latest.repository,branch:latest.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest,gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:b.note||'Local revision approved by human operator',actor:'human_operator'});
+       const tr=applyTransition(orchestration,{taskId:latest.taskId,toState:'APPROVED',eventType:'local_revision_approved',eventId:`approve:${latest.taskId}:${approval.approvalId}`,actor:'human_operator',reason:`Local revision ${val.commitSha.slice(0,12)} approved`,newRevisionSha:val.commitSha,payload:{validationId:val.validationId,evidenceDigest:val.evidenceDigest,gateConfigDigest:val.gateConfigDigest||null,approvalId:approval.approvalId}});
+       return {task:tr.task,approval};
+      });
+      return send(200,result);
      }
      if(pathname==='/api/orchestration/authorize-delivery'){
       const b=await readJson(4096);
@@ -494,13 +521,19 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       if(!val.releaseEligible)return send(409,{error:`Profile "${val.gateConfigVersion}" does not satisfy mandatory release policy for delivery`});
       const fresh=await validationEngine.verifyEvidenceFreshness({taskId:task.taskId,validationId:val.validationId});
       if(!fresh.fresh)return send(409,{error:`Evidence invalidated before delivery authorization: ${fresh.reason}`});
-      const localApproval=orchestration.getValidLocalApproval(task.taskId,val.commitSha,val.evidenceDigest);
-      if(!localApproval||(val.gateConfigDigest&&localApproval.gateConfigDigest!==val.gateConfigDigest))return send(409,{error:'Valid unrevoked local approval matching exact revision, evidence digest, and gate config digest is missing'});
       const expected=`AUTHORIZE DELIVERY ${val.commitSha}`;
       if(b.confirm!==expected)return send(400,{error:`Full exact-SHA confirmation required: ${expected}`});
-      const deliveryApproval=orchestration.createApproval({taskId:task.taskId,attemptId:task.currentAttemptId,validationId:val.validationId,scope:'remote_delivery',decision:'authorized',repository:task.repository,branch:task.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest,gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:b.note||'Delivery authorized by human operator (awaiting manual GitHub push/PR & explicit delivery confirmation)',actor:'human_operator'});
-      const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'DELIVERY_AUTHORIZED',eventType:'delivery_authorized',eventId:`delivery:${task.taskId}:${deliveryApproval.approvalId}`,actor:'human_operator',reason:`Remote delivery authorized for exact commit ${val.commitSha.slice(0,12)} (NOT yet delivered; manual push/PR execution required)`,newRevisionSha:val.commitSha,payload:{localApprovalId:localApproval.approvalId,deliveryApprovalId:deliveryApproval.approvalId}});
-      return send(200,{task:tr.task,approval:deliveryApproval,delivered:false});
+      const result=orchestration.transaction(()=>{
+       const latest=orchestration.getTask(task.taskId);
+       if(!latest||latest.state!=='APPROVED')throw Object.assign(Error(`Local revision approval is required before authorizing delivery (current: ${latest?.state})`),{safe:true,status:409});
+       assertValidationOwnership(latest,val,{requireCurrentSha:true,requireCurrentAttempt:true});
+       const localApproval=orchestration.getValidLocalApproval(latest.taskId,val.commitSha,val.evidenceDigest);
+       if(!localApproval||(val.gateConfigDigest&&localApproval.gateConfigDigest!==val.gateConfigDigest))throw Object.assign(Error('Valid unrevoked local approval matching exact revision, evidence digest, and gate config digest is missing'),{safe:true,status:409});
+       const deliveryApproval=orchestration.createApproval({taskId:latest.taskId,attemptId:latest.currentAttemptId,validationId:val.validationId,scope:'remote_delivery',decision:'authorized',repository:latest.repository,branch:latest.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest,gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:b.note||'Delivery authorized by human operator (awaiting manual GitHub push/PR & explicit delivery confirmation)',actor:'human_operator'});
+       const tr=applyTransition(orchestration,{taskId:latest.taskId,toState:'DELIVERY_AUTHORIZED',eventType:'delivery_authorized',eventId:`delivery:${latest.taskId}:${deliveryApproval.approvalId}`,actor:'human_operator',reason:`Remote delivery authorized for exact commit ${val.commitSha.slice(0,12)} (NOT yet delivered; manual push/PR execution required)`,newRevisionSha:val.commitSha,payload:{localApprovalId:localApproval.approvalId,deliveryApprovalId:deliveryApproval.approvalId}});
+       return {task:tr.task,approval:deliveryApproval,delivered:false};
+      });
+      return send(200,result);
      }
      if(pathname==='/api/orchestration/confirm-delivery'){
       const b=await readJson(4096);
@@ -512,16 +545,22 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       assertValidationOwnership(task,val,{requireCurrentSha:true,requireCurrentAttempt:true});
       const fresh=await validationEngine.verifyEvidenceFreshness({taskId:task.taskId,validationId:val.validationId});
       if(!fresh.fresh)return send(409,{error:`Evidence invalidated before delivery confirmation: ${fresh.reason}`});
-      const localApproval=orchestration.getValidLocalApproval(task.taskId,val.commitSha,val.evidenceDigest);
-      const deliveryApproval=orchestration.getValidDeliveryAuthorization(task.taskId,val.commitSha,val.evidenceDigest);
-      if(!localApproval||!deliveryApproval)return send(409,{error:'Valid unrevoked local approval and delivery authorization are required'});
       const deliveryReference=String(b.deliveryReference||'').trim().slice(0,300);
       if(!deliveryReference)return send(400,{error:'Execution delivery reference (PR URL, remote push SHA, or release tag) is required to confirm delivery'});
       const expected=`CONFIRM DELIVERED ${val.commitSha}`;
       if(b.confirm!==expected)return send(400,{error:`Full exact-SHA delivery confirmation required: ${expected}`});
-      const confirmation=orchestration.createApproval({taskId:task.taskId,attemptId:task.currentAttemptId,validationId:val.validationId,scope:'delivery_confirmed',decision:'delivered',repository:task.repository,branch:task.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest,gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:`Confirmed delivered (${deliveryReference})`,actor:'human_operator'});
-      const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'COMPLETE',eventType:'delivery_confirmed',eventId:`delivered:${task.taskId}:${confirmation.approvalId}`,actor:'human_operator',reason:`Delivery confirmed for ${val.commitSha.slice(0,12)}: ${deliveryReference}`,newRevisionSha:val.commitSha,payload:{localApprovalId:localApproval.approvalId,deliveryApprovalId:deliveryApproval.approvalId,deliveryConfirmationId:confirmation.approvalId,deliveryReference}});
-      return send(200,{task:tr.task,approval:confirmation,delivered:true});
+      const result=orchestration.transaction(()=>{
+       const latest=orchestration.getTask(task.taskId);
+       if(!latest||latest.state!=='DELIVERY_AUTHORIZED')throw Object.assign(Error(`Delivery must be authorized before confirming delivery completion (current: ${latest?.state})`),{safe:true,status:409});
+       assertValidationOwnership(latest,val,{requireCurrentSha:true,requireCurrentAttempt:true});
+       const localApproval=orchestration.getValidLocalApproval(latest.taskId,val.commitSha,val.evidenceDigest);
+       const deliveryApproval=orchestration.getValidDeliveryAuthorization(latest.taskId,val.commitSha,val.evidenceDigest);
+       if(!localApproval||!deliveryApproval)throw Object.assign(Error('Valid unrevoked local approval and delivery authorization are required'),{safe:true,status:409});
+       const confirmation=orchestration.createApproval({taskId:latest.taskId,attemptId:latest.currentAttemptId,validationId:val.validationId,scope:'delivery_confirmed',decision:'delivered',repository:latest.repository,branch:latest.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest,gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:`Confirmed delivered (${deliveryReference})`,actor:'human_operator'});
+       const tr=applyTransition(orchestration,{taskId:latest.taskId,toState:'COMPLETE',eventType:'delivery_confirmed',eventId:`delivered:${latest.taskId}:${confirmation.approvalId}`,actor:'human_operator',reason:`Delivery confirmed for ${val.commitSha.slice(0,12)}: ${deliveryReference}`,newRevisionSha:val.commitSha,payload:{localApprovalId:localApproval.approvalId,deliveryApprovalId:deliveryApproval.approvalId,deliveryConfirmationId:confirmation.approvalId,deliveryReference}});
+       return {task:tr.task,approval:confirmation,delivered:true};
+      });
+      return send(200,result);
      }
      if(pathname==='/api/orchestration/cancel'){
       const b=await readJson(4096);

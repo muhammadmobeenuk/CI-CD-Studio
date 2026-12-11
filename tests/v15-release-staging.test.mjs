@@ -46,6 +46,12 @@ test('stageCleanRelease creates verified staging directory and clean installable
       assert.equal(verified.files, res.files);
       const shaContent = readFileSync(`${zipPath}.sha256`, 'utf8');
       assert.ok(shaContent.includes(res.zip.sha256));
+    } else {
+      execFileSync('unzip', ['-q', zipPath, '-d', extractDir], { timeout: 60000 });
+      const verified = await verifyRelease(extractDir);
+      assert.equal(verified.files, res.files);
+      const shaContent = readFileSync(`${zipPath}.sha256`, 'utf8');
+      assert.ok(shaContent.includes(res.zip.sha256));
     }
   } finally {
     rmSync(tmp, { recursive: true, force: true });

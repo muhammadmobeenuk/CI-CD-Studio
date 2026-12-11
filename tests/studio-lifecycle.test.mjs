@@ -20,7 +20,16 @@ const scripts = [
   'Get-StudioStatus.ps1',
   'Install-StudioStartup.ps1',
   'Uninstall-StudioStartup.ps1',
+  'CI-Tray.ps1',
 ];
+
+async function isElevatedAdmin() {
+  const { stdout } = await ps([
+    '-Command',
+    '([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)',
+  ]);
+  return stdout.trim().toLowerCase() === 'true';
+}
 
 async function ps(args) {
   return exec('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', ...args], {
@@ -48,6 +57,10 @@ test('all lifecycle PowerShell scripts parse cleanly and enforce least-privilege
   assert.match(startSrc, /WindowsBuiltInRole\]::Administrator/);
   assert.match(startSrc, /127\.0\.0\.1/);
   assert.match(startSrc, /Rotate-StudioLog/);
+  assert.match(startSrc, /\[switch\]\$Open/);
+  const traySrc = readFileSync(path.join(winDir, 'CI-Tray.ps1'), 'utf8');
+  assert.match(traySrc, /Restart-Studio\.ps1/);
+  assert.match(traySrc, /Stop-Studio\.ps1/);
   const stopSrc = readFileSync(path.join(winDir, 'Stop-Studio.ps1'), 'utf8');
   assert.match(stopSrc, /Test-IsOwnedStudioProcess/);
   assert.doesNotMatch(stopSrc, /\*server\.mjs\*|\*createMonitor\*/);
@@ -57,6 +70,12 @@ test('all lifecycle PowerShell scripts parse cleanly and enforce least-privilege
 });
 
 test('Install-StudioStartup.ps1 -WhatIf and Uninstall-StudioStartup.ps1 -WhatIf do not register Scheduled Task', async () => {
+  if (await isElevatedAdmin()) {
+    let refused = false;
+    try { await ps(['-File', path.join(winDir, 'Install-StudioStartup.ps1'), '-WhatIf']); } catch { refused = true; }
+    assert.equal(refused, true);
+    return;
+  }
   const { stdout: s1 } = await ps(['-File', path.join(winDir, 'Install-StudioStartup.ps1'), '-WhatIf']);
   assert.match(s1, /WHATIF: Register-ScheduledTask/);
   assert.match(s1, /RunLevel=Limited/);
@@ -70,6 +89,12 @@ test('isolated detached Start -> Status -> duplicate-Start no-op -> Restart -> S
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'repx-studio-life-'));
   const port = 18793;
   try {
+    if (await isElevatedAdmin()) {
+      let refused = false;
+      try { await ps(['-File', path.join(winDir, 'Start-Studio.ps1'), '-Port', String(port), '-DataDir', dataDir]); } catch { refused = true; }
+      assert.equal(refused, true);
+      return;
+    }
     const { stdout: startOut } = await ps([
       '-File', path.join(winDir, 'Start-Studio.ps1'),
       '-Port', String(port),
@@ -135,6 +160,7 @@ test('isolated detached Start -> Status -> duplicate-Start no-op -> Restart -> S
 });
 
 test('Start-Studio.ps1 and Stop-Studio.ps1 detect port conflict without terminating unrelated node process', async () => {
+  if (await isElevatedAdmin()) return;
   const dataDir = mkdtempSync(path.join(os.tmpdir(), 'repx-studio-conflict-'));
   const port = 18794;
   const dummy = http.createServer((_req, res) => { res.writeHead(200); res.end('unrelated'); });

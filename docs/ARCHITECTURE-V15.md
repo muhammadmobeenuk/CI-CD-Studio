@@ -1,4 +1,4 @@
-# Architecture — CI/CD Studio V15.0.1
+# Architecture — CI/CD Studio V15.0.2
 
 ## 1. Local-First Plane Separation
 
@@ -26,7 +26,7 @@ Studio V15 separates responsibilities across four explicit control boundaries:
 
 1. **Antigravity**: Implements code and targeted repairs. Cannot self-certify completion or weaken validation gates.
 2. **Studio Validation Engine**: Runs release gates inside isolated `repx-ci-vm` SSH archival snapshots (`isolated_vm` mode) when online, or opt-in detached `git worktree --detach` snapshots (`trusted_local` mode, with stripped credentials and isolated temp/appdata directories — **not** an OS security sandbox). Verifies canonical GitHub remotes, hashes every gate output, binds `gateConfigDigest` + aggregate `evidenceDigest`, verifies Studio control-plane integrity before/after execution, and exposes bounded live subprocess diagnostics (`activeValidationDiagnostics`).
-3. **Human Approval Centre**: Enforces mandatory release-policy eligibility (`releaseEligible: true`), separates **local revision approval** (`APPROVE <sha12>`) from **remote delivery authorization** (`AUTHORIZE DELIVERY <fullSha>` -> `DELIVERY_AUTHORIZED`) and **delivery confirmation** (`CONFIRM DELIVERED <fullSha>` + `deliveryReference` -> `COMPLETE`), rejects unverified/stale evidence, and requires explicit authorization before repair handoff.
+3. **Human Approval Centre**: Enforces mandatory release-policy eligibility (`releaseEligible: true`) and profile-repository alignment, wraps approval/rejection/delivery transitions in atomic `BEGIN IMMEDIATE` transactions, separates **local revision approval** (`APPROVE <sha12>`) from **remote delivery authorization** (`AUTHORIZE DELIVERY <fullSha>` -> `DELIVERY_AUTHORIZED`) and **delivery confirmation** (`CONFIRM DELIVERED <fullSha>` + `deliveryReference` -> `COMPLETE`), rejects unverified/stale evidence, and requires explicit authorization before repair handoff.
 4. **GitHub**: Source of truth for remote refs and CI runs. Studio never performs automatic pushes, merges, or deployments.
 
 ## 2. Persistent 17-State Deterministic State Machine (`state-machine.mjs`)

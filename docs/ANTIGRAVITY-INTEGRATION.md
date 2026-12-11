@@ -1,4 +1,4 @@
-# Antigravity Integration Architecture & Capabilities — V15.0.1
+# Antigravity Integration Architecture & Capabilities — V15.0.2
 
 Studio V15 integrates with the installed Antigravity environment exclusively via officially documented local interfaces. Zero speculative APIs or fabricated telemetry are implemented.
 
@@ -7,7 +7,7 @@ Studio V15 integrates with the installed Antigravity environment exclusively via
 ### A. Official Lifecycle Hooks (`antigravity/hook-relay.mjs`, `antigravity/hooks.example.json`)
 - Supported hook events: `SessionStart`, `PreToolUse`, `PostToolUse`, `PreInvocation`, `PostInvocation`, `Stop`.
 - `antigravity/hook-relay.mjs` reads stdin protojson payloads, enforces a bounded payload limit, emits strict protojson responses (`PreToolUse -> {"decision":"allow"}`, `Stop -> {"decision":"stop"}`, others `{}`), authenticates to Studio `POST /api/agent/events` using `X-RepX-Bridge-Token` read from `REPX_BRIDGE_TOKEN` or `REPX_BRIDGE_TOKEN_FILE` (`dataDir/agent-bridge-token`), and **fails open (exits 0)** when Studio is offline so coding turns are never blocked.
-- All hook event payloads are stripped of recognized secrets (`redact.mjs`) and duplicate `eventId` deliveries are idempotently ignored. Live Antigravity `CreateConversation` verification (`a8728b7e-a266-4b07-b20d-c22659dfa5b7`) confirmed real `SessionStart` and `Stop` events arriving end-to-end through `.agents/hooks.json` -> `hook-relay.mjs` -> Studio.
+- All hook event payloads are stripped of recognized secrets (`redact.mjs`), duplicate `eventId` deliveries are idempotently ignored, and explicit-`taskId` hook events validate normalized `workspacePaths` against `task.repoPath` (auditing and rejecting cross-repo mismatches). Live Antigravity `CreateConversation` verification (`bc6ad153-3d0e-42fa-899c-944d6475878e` in V15.0.2 and `a8728b7e-a266-4b07-b20d-c22659dfa5b7` in V15.0.1) confirmed real `SessionStart` and `Stop` events arriving end-to-end through `.agents/hooks.json` -> `hook-relay.mjs` -> Studio and cleanly driving task handoff (`HANDOFF`).
 
 ### B. Loopback Language Server `ConversationService` Connect API (`antigravity-adapter.mjs`)
 - Connects strictly to validated loopback endpoints (`127.0.0.1:<port>` or `localhost:<port>`) with in-memory `x-antigravity-csrf-token` header forwarding (`CSRF` tokens are never written to SQLite).

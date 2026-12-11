@@ -1,3 +1,12 @@
+# V15.0.2 — Gold Release Certification Remediation
+
+Targeted hardening, operational UX, multi-repository safety, CI workflow repair, and sustained reliability verification on `feat/v15-studio-upgrade`:
+
+- **Antigravity & Multi-Repository Hardening**: Enforced normalized `workspacePaths` vs `task.repoPath` validation on explicit-`taskId` hook events (auditing `hook_workspace_mismatch`), bound active `IMPLEMENTING`/`REPAIRING` task `connectionId`/`conversationId` on `SessionStart`/`PreToolUse`/`PreInvocation`, and enforced profile-vs-repository alignment on `/api/orchestration/tasks` and `/api/orchestration/rebind` (`409`).
+- **Concurrency, Approval Atomicity & Attempt Preservation**: Wrapped state pre-check, `createApproval()`, and `applyTransition()` inside atomic SQLite `BEGIN IMMEDIATE` transactions on `approve`, `authorize-delivery`, `confirm-delivery`, and `reject`; keyed `createApproval()` lookup on `approval_id`; preserved historical `task_attempts` rows on `/api/orchestration/handoff` when revisions advance.
+- **Desktop Operations & Tray Controls**: Added `[switch]$Open` support in `windows/Start-Studio.ps1` for loopback browser opening on start or already-running sessions; added `Restart Studio` and `Stop Studio` actions to `windows/CI-Tray.ps1`.
+- **CI Workflow & Certification Coverage**: Fixed YAML block-scalar syntax error from run `48851301848` in `.github/workflows/ci.yml`, added `--with-deps chromium`, added elevated-runner guard in `tests/studio-lifecycle.test.mjs`, added `tests/v15-gold-certification.test.mjs`, and completed 30-minute background soak (`71->76` MiB RSS, `16->10` MiB heap, `282->273` handles, `0` errors, auto-restart verified), 31/31 Playwright suites, 56/56 UI/UX checks, and 14-gate `RepX-AI` disposable E2E (`trusted_local`, with live `repx-ci-vm` VM start documented honestly as blocked by Administrator elevation requirement).
+
 # V15.0.1 — Independent Pre-Merge Remediation
 
 Targeted security, validation, lifecycle, and CI remediation on `feat/v15-studio-upgrade`:

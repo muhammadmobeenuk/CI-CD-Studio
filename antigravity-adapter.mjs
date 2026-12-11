@@ -17,6 +17,11 @@ function adapterError(message, status = 400) {
   return Object.assign(new Error(message), { safe: true, status });
 }
 
+function normalizePath(p) {
+  if (typeof p !== 'string' || !p.trim()) return '';
+  return path.resolve(p).replace(/[\\/]+$/, '').toLowerCase();
+}
+
 export function validateLoopbackAddress(addr) {
   if (typeof addr !== 'string') return null;
   const trimmed = addr.trim();
@@ -231,9 +236,26 @@ export function createAntigravityAdapter(store, {
   }
 
   function findMatchingTask(conn, explicitTaskId, workspacePaths) {
+    const normalizedPaths = Array.isArray(workspacePaths)
+      ? workspacePaths.map(normalizePath).filter(Boolean)
+      : [];
     if (explicitTaskId) {
       const t = store.getTask(explicitTaskId);
-      if (t) return t;
+      if (t) {
+        if (normalizedPaths.length && t.repoPath && !normalizedPaths.includes(normalizePath(t.repoPath))) {
+          store.appendAudit({
+            category: 'security',
+            action: 'hook_workspace_mismatch',
+            actor: 'agent_hook',
+            taskId: t.taskId,
+            revisionSha: t.currentSha || null,
+            outcome: 'rejected',
+            detail: `Rejected hook event for task ${t.taskId}: workspacePaths (${workspacePaths.join(', ')}) do not match task repoPath (${t.repoPath})`,
+          });
+          return null;
+        }
+        return t;
+      }
     }
     const tasks = store.listTasks(100);
     const activeStates = new Set(['IMPLEMENTING', 'REPAIRING', 'REPAIR_AUTHORIZED', 'IDLE', 'DISCONNECTED']);
@@ -245,9 +267,9 @@ export function createAntigravityAdapter(store, {
       const byConn = tasks.find(t => t.connectionId === conn.connectionId && activeStates.has(t.state));
       if (byConn) return byConn;
     }
-    if (Array.isArray(workspacePaths) && workspacePaths.length) {
-      const normalized = new Set(workspacePaths.map(p => String(p).toLowerCase()));
-      const byRepo = tasks.find(t => normalized.has(String(t.repoPath || '').toLowerCase()) && activeStates.has(t.state));
+    if (normalizedPaths.length) {
+      const normalized = new Set(normalizedPaths);
+      const byRepo = tasks.find(t => normalized.has(normalizePath(t.repoPath)) && activeStates.has(t.state));
       if (byRepo) return byRepo;
     }
     return null;
@@ -326,6 +348,11 @@ export function createAntigravityAdapter(store, {
             occurredAt: ts,
             taskUpdates: { connectionId, conversationId: conversationId ?? task.conversationId },
           });
+        } else if (['IMPLEMENTING', 'REPAIRING'].includes(task.state)) {
+          const nextConvId = conversationId ?? task.conversationId ?? null;
+          if (task.connectionId !== connectionId || task.conversationId !== nextConvId) {
+            store.updateTaskFields(task.taskId, { connectionId, conversationId: nextConvId });
+          }
         }
       } else if (hookEventName === 'Stop') {
         const term = String(rawPayload.terminationReason || '');

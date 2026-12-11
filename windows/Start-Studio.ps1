@@ -6,7 +6,8 @@ param(
   [int]$RestartWindowSeconds = 300,
   [int]$MaxLogBytes = 2097152,
   [switch]$SupervisorWorker,
-  [string]$InstanceId = ''
+  [string]$InstanceId = '',
+  [switch]$Open
 )
 
 Set-StrictMode -Version Latest
@@ -199,6 +200,9 @@ $listenPid = Get-StudioListeningPid $Port
 if ($null -ne $listenPid) {
   $listenInfo = Get-StudioProcessInfo $listenPid
   if ((Test-IsOwnedStudioProcess -ProcInfo $listenInfo -StudioDir $StudioDir -Port $Port -Role 'server') -and (Test-StudioHealth -TargetPort $Port -StudioDir $StudioDir -ExpectedPid $listenPid)) {
+    if ($Open) {
+      Start-Process -FilePath 'rundll32.exe' -ArgumentList @('url.dll,FileProtocolHandler', "http://127.0.0.1:$Port") -WindowStyle Hidden
+    }
     Write-Output "ALREADY_RUNNING PID=$listenPid URL=http://127.0.0.1:$Port"
     exit 0
   }
@@ -271,5 +275,8 @@ if (-not $ready) {
 }
 
 $nodePid = Get-StudioListeningPid $Port
+if ($Open) {
+  Start-Process -FilePath 'rundll32.exe' -ArgumentList @('url.dll,FileProtocolHandler', "http://127.0.0.1:$Port") -WindowStyle Hidden
+}
 Write-Output "STARTED PID=$nodePid SUPERVISOR_PID=$supId INSTANCE_ID=$newInstanceId URL=http://127.0.0.1:$Port"
 exit 0
