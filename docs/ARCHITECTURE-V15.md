@@ -1,4 +1,4 @@
-# Architecture — CI/CD Studio V15.0.0
+# Architecture — CI/CD Studio V15.0.1
 
 ## 1. Local-First Plane Separation
 
@@ -25,14 +25,15 @@ Studio V15 separates responsibilities across four explicit control boundaries:
 ```
 
 1. **Antigravity**: Implements code and targeted repairs. Cannot self-certify completion or weaken validation gates.
-2. **Studio Validation Engine**: Checks out exact Git commits into isolated `git worktree --detach` snapshots (`dataDir/validation-snapshots/`), strips credentials/tokens from `env`, executes configured repository gates, hashes every output, binds an aggregate `evidenceDigest`, and cleans up the snapshot.
-3. **Human Approval Centre**: Separates **local revision approval** (`APPROVE <sha12>`) from **remote delivery authorization** (`AUTHORIZE DELIVERY <fullSha>`), rejects unverified/stale evidence, and requires explicit authorization before repair handoff.
+2. **Studio Validation Engine**: Runs release gates inside isolated `repx-ci-vm` SSH archival snapshots (`isolated_vm` mode) when online, or opt-in detached `git worktree --detach` snapshots (`trusted_local` mode, with stripped credentials and isolated temp/appdata directories — **not** an OS security sandbox). Verifies canonical GitHub remotes, hashes every gate output, binds `gateConfigDigest` + aggregate `evidenceDigest`, verifies Studio control-plane integrity before/after execution, and exposes bounded live subprocess diagnostics (`activeValidationDiagnostics`).
+3. **Human Approval Centre**: Enforces mandatory release-policy eligibility (`releaseEligible: true`), separates **local revision approval** (`APPROVE <sha12>`) from **remote delivery authorization** (`AUTHORIZE DELIVERY <fullSha>` -> `DELIVERY_AUTHORIZED`) and **delivery confirmation** (`CONFIRM DELIVERED <fullSha>` + `deliveryReference` -> `COMPLETE`), rejects unverified/stale evidence, and requires explicit authorization before repair handoff.
 4. **GitHub**: Source of truth for remote refs and CI runs. Studio never performs automatic pushes, merges, or deployments.
 
-## 2. Persistent 16-State Deterministic State Machine (`state-machine.mjs`)
+## 2. Persistent 17-State Deterministic State Machine (`state-machine.mjs`)
 
 Primary happy path:
-`IDLE -> IMPLEMENTING -> HANDOFF -> VALIDATING -> AWAITING_APPROVAL -> APPROVED -> COMPLETE`
+`IDLE -> IMPLEMENTING -> HANDOFF -> VALIDATING -> AWAITING_APPROVAL -> APPROVED -> DELIVERY_AUTHORIZED -> COMPLETE`
+(Direct `APPROVED -> COMPLETE` is forbidden; explicit delivery confirmation with a delivery reference is required.)
 
 Repair loop:
 `VALIDATING -> FAILED -> REPAIR_AUTHORIZED -> REPAIRING -> HANDOFF -> VALIDATING`
@@ -56,8 +57,8 @@ Every state transition checks:
 
 Every `validation_runs` record captures:
 - `repository`, `repoPath`, `branch`, `commitSha`, `snapshotId`, `worktreePath`
-- `gateConfigVersion` (`<id>@<semver>`)
-- `environment` (`nodeVersion`, `platform`, `arch`, `lockfileSha256`)
+- `gateConfigVersion` (`<id>@<semver>`), `gateConfigDigest` (SHA-256 over full canonical gate definitions, commands, args, timeouts, and policy flags), `releaseEligible`, `executionMode`
+- `environment` (`nodeVersion`, `platform`, `arch`, `executionMode`, `executionBoundaryNote`, `lockfileSha256`)
 - `observedAt`, `completedAt`, `evidenceDigest`
 
 Gate outcomes use 10 explicit statuses:
@@ -69,7 +70,7 @@ Evaluation invariant: **any required gate not equal to `PASS` prevents overall `
 
 All persistent stores track schema versions:
 - `history.sqlite`: `schema_migrations` + `PRAGMA user_version = 1`
-- `orchestration/orchestration.sqlite`: 9 WAL tables + `schema_migrations` (`v1`)
+- `orchestration/orchestration.sqlite`: 9 WAL tables + `schema_migrations` (`v2`, idempotently migrated via `ALTER TABLE` adding `gate_config_digest`, `execution_mode`, `release_eligible`, `dispatch_status`, `claim_key`, `dispatch_error`, and unique `idx_repair_claim`)
   - `agent_connections`, `tasks`, `task_attempts`, `state_transitions`, `validation_runs`, `validation_gates`, `repair_packages`, `approvals`, `audit_log`
 - `pipelines/pipelines.sqlite`: `schema_migrations` (`v1`)
 - `local-delivery/release-ledger.sqlite`: `schema_migrations` (`v1`)

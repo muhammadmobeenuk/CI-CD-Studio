@@ -7,6 +7,7 @@ export const TASK_STATES = Object.freeze([
   'VALIDATING',
   'AWAITING_APPROVAL',
   'APPROVED',
+  'DELIVERY_AUTHORIZED',
   'COMPLETE',
   'FAILED',
   'REPAIR_AUTHORIZED',
@@ -25,14 +26,15 @@ export const ALLOWED_TRANSITIONS = Object.freeze({
   HANDOFF: new Set(['VALIDATING', 'IMPLEMENTING', 'EVIDENCE_STALE', 'CANCELLED', 'RECOVERY_REQUIRED']),
   VALIDATING: new Set(['AWAITING_APPROVAL', 'FAILED', 'CANCELLED', 'TIMED_OUT', 'EVIDENCE_STALE', 'RECOVERY_REQUIRED']),
   AWAITING_APPROVAL: new Set(['APPROVED', 'FAILED', 'EVIDENCE_STALE', 'CANCELLED', 'RECOVERY_REQUIRED']),
-  APPROVED: new Set(['COMPLETE', 'EVIDENCE_STALE', 'CANCELLED', 'RECOVERY_REQUIRED']),
-  FAILED: new Set(['REPAIR_AUTHORIZED', 'BLOCKED', 'VALIDATING', 'CANCELLED']),
+  APPROVED: new Set(['DELIVERY_AUTHORIZED', 'EVIDENCE_STALE', 'CANCELLED', 'RECOVERY_REQUIRED']),
+  DELIVERY_AUTHORIZED: new Set(['COMPLETE', 'EVIDENCE_STALE', 'CANCELLED', 'RECOVERY_REQUIRED']),
+  FAILED: new Set(['REPAIR_AUTHORIZED', 'BLOCKED', 'VALIDATING', 'CANCELLED', 'EVIDENCE_STALE']),
   REPAIR_AUTHORIZED: new Set(['REPAIRING', 'CANCELLED', 'DISCONNECTED', 'BLOCKED', 'RECOVERY_REQUIRED']),
   REPAIRING: new Set(['HANDOFF', 'DISCONNECTED', 'BLOCKED', 'CANCELLED', 'TIMED_OUT', 'RECOVERY_REQUIRED']),
   DISCONNECTED: new Set(['IMPLEMENTING', 'REPAIRING', 'HANDOFF', 'CANCELLED', 'RECOVERY_REQUIRED']),
-  BLOCKED: new Set(['IMPLEMENTING', 'REPAIR_AUTHORIZED', 'VALIDATING', 'CANCELLED', 'RECOVERY_REQUIRED']),
-  TIMED_OUT: new Set(['VALIDATING', 'REPAIR_AUTHORIZED', 'IMPLEMENTING', 'CANCELLED', 'RECOVERY_REQUIRED']),
-  EVIDENCE_STALE: new Set(['VALIDATING', 'IMPLEMENTING', 'CANCELLED', 'RECOVERY_REQUIRED']),
+  BLOCKED: new Set(['IMPLEMENTING', 'REPAIR_AUTHORIZED', 'VALIDATING', 'CANCELLED', 'RECOVERY_REQUIRED', 'EVIDENCE_STALE']),
+  TIMED_OUT: new Set(['VALIDATING', 'REPAIR_AUTHORIZED', 'IMPLEMENTING', 'CANCELLED', 'RECOVERY_REQUIRED', 'EVIDENCE_STALE']),
+  EVIDENCE_STALE: new Set(['VALIDATING', 'IMPLEMENTING', 'HANDOFF', 'CANCELLED', 'RECOVERY_REQUIRED']),
   RECOVERY_REQUIRED: new Set(['IDLE', 'IMPLEMENTING', 'HANDOFF', 'VALIDATING', 'FAILED', 'CANCELLED']),
   CANCELLED: new Set(['IDLE']),
   COMPLETE: new Set([]),
@@ -115,9 +117,14 @@ export function applyTransition(store, {
         throw stateError('APPROVED requires explicit human operator authorization bound to verified evidence and commit SHA', 'APPROVAL_REQUIRED', 409);
       }
     }
-    if (toState === 'COMPLETE') {
+    if (toState === 'DELIVERY_AUTHORIZED') {
       if (actor !== 'human_operator' || task.state !== 'APPROVED' || !payload?.localApprovalId || !payload?.deliveryApprovalId) {
-        throw stateError('COMPLETE requires local approval plus separate delivery authorization', 'DELIVERY_AUTH_REQUIRED', 409);
+        throw stateError('DELIVERY_AUTHORIZED requires local approval plus separate delivery authorization', 'DELIVERY_AUTH_REQUIRED', 409);
+      }
+    }
+    if (toState === 'COMPLETE') {
+      if (actor !== 'human_operator' || task.state !== 'DELIVERY_AUTHORIZED' || !payload?.localApprovalId || !payload?.deliveryApprovalId || !payload?.deliveryConfirmationId || !String(payload?.deliveryReference || '').trim()) {
+        throw stateError('COMPLETE requires local approval, delivery authorization, and explicit delivery confirmation with execution reference', 'DELIVERY_CONFIRMATION_REQUIRED', 409);
       }
     }
 

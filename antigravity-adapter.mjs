@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import path from 'node:path';
 import { applyTransition } from './state-machine.mjs';
 import { redactSecrets } from './redact.mjs';
 
@@ -137,12 +138,14 @@ export function createAntigravityAdapter(store, {
 
     if (taskId) {
       const task = store.getTask(taskId);
-      if (task) {
-        store.updateTaskFields(taskId, {
-          connectionId: id,
-          conversationId: conn.conversationId ?? task.conversationId,
-        });
+      if (!task) throw adapterError(`Task not found: ${taskId}`, 404);
+      if (workspacePath && task.repoPath && path.resolve(workspacePath).toLowerCase() !== path.resolve(task.repoPath).toLowerCase()) {
+        throw adapterError('Connection workspacePath does not match target task repository path', 409);
       }
+      store.updateTaskFields(taskId, {
+        connectionId: id,
+        conversationId: conn.conversationId ?? task.conversationId,
+      });
     }
 
     store.appendAudit({
@@ -420,26 +423,55 @@ export function createAntigravityAdapter(store, {
           return {
             mode: 'conversation_service',
             dispatched: true,
+            uncertain: false,
             conversationId: newConvId,
             promptText,
           };
         }
-      } catch (e) {
+        const emptyErr = 'ConversationService CreateConversation returned empty conversation ID';
         store.appendAudit({
           category: 'repair',
-          action: 'dispatch_conversation_service_failed',
+          action: 'dispatch_conversation_service_uncertain',
           actor: 'system',
           taskId: task.taskId,
           revisionSha: task.currentSha,
-          outcome: 'fallback_manual',
-          detail: redactSecrets(e.message || 'ConversationService dispatch failed; falling back to manual handoff'),
+          outcome: 'uncertain',
+          detail: emptyErr,
         });
+        return {
+          mode: 'uncertain',
+          dispatched: false,
+          uncertain: true,
+          conversationId: null,
+          promptText,
+          error: emptyErr,
+        };
+      } catch (e) {
+        const errMsg = redactSecrets(e.message || 'ConversationService dispatch failed or timed out; dispatch outcome unknown');
+        store.appendAudit({
+          category: 'repair',
+          action: 'dispatch_conversation_service_uncertain',
+          actor: 'system',
+          taskId: task.taskId,
+          revisionSha: task.currentSha,
+          outcome: 'uncertain',
+          detail: errMsg,
+        });
+        return {
+          mode: 'uncertain',
+          dispatched: false,
+          uncertain: true,
+          conversationId: null,
+          promptText,
+          error: errMsg,
+        };
       }
     }
 
     return {
       mode: 'manual_handoff',
       dispatched: false,
+      uncertain: false,
       conversationId: null,
       promptText,
       reason: 'Antigravity ConversationService not connected or resume unsupported; use the structured repair handoff package manually.',

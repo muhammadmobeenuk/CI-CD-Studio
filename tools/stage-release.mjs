@@ -14,6 +14,7 @@ const repoRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 export const EXCLUDED_TOP_DIRS = new Set([
   '.git',
+  '.github',
   '.playwright-mcp',
   'local-delivery',
   'dist-staging',

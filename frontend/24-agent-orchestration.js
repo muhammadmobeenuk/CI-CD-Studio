@@ -1,9 +1,9 @@
 // V15: Deterministic Agent Lifecycle State Machine, Antigravity Adapter & Human Approval Centre
 let v15State=null,v15SelectedTaskId=null,v15AuditRowsData=[],v15OrchBusy=false,v15ActionBusy=false,v15FastTimer=null;
-const v15PrimaryFlow=['IDLE','IMPLEMENTING','HANDOFF','VALIDATING','AWAITING_APPROVAL','APPROVED','COMPLETE'];
+const v15PrimaryFlow=['IDLE','IMPLEMENTING','HANDOFF','VALIDATING','AWAITING_APPROVAL','APPROVED','DELIVERY_AUTHORIZED','COMPLETE'];
 const v15StateTones={
  IDLE:'muted',IMPLEMENTING:'blue',HANDOFF:'amber',VALIDATING:'blue',
- AWAITING_APPROVAL:'amber',APPROVED:'green',COMPLETE:'green',
+ AWAITING_APPROVAL:'amber',APPROVED:'green',DELIVERY_AUTHORIZED:'amber',COMPLETE:'green',
  FAILED:'red',REPAIR_AUTHORIZED:'amber',REPAIRING:'blue',
  DISCONNECTED:'red',BLOCKED:'red',CANCELLED:'muted',
  TIMED_OUT:'red',RECOVERY_REQUIRED:'red',EVIDENCE_STALE:'amber'
@@ -63,7 +63,7 @@ function v15RenderMission(){
  const t=v15Task();const conns=Array.isArray(v15State?.connections)?v15State.connections:[];
  const activeConn=conns.find(c=>['active','connected','running'].includes(c.status))||conns[0];
  const tasks=Array.isArray(v15State?.tasks)?v15State.tasks:[];
- const awaitingCount=tasks.filter(x=>x.state==='AWAITING_APPROVAL'||x.state==='APPROVED').length;
+ const awaitingCount=tasks.filter(x=>['AWAITING_APPROVAL','APPROVED','DELIVERY_AUTHORIZED'].includes(x.state)).length;
  const recCount=tasks.filter(x=>x.state==='RECOVERY_REQUIRED').length;
  set('v15MissionTask',t?`${t.title} (${t.currentSha?.slice(0,8)||'no sha'})`:'No active V15 engineering task');
  const stEl=$('v15MissionState');
@@ -98,7 +98,7 @@ function v15RenderOrchestration(){
  const taskOpts=tasks.length?tasks.map(x=>`<option value="${esc(x.taskId)}">${esc(x.title)} · ${esc(x.state)} · ${esc(x.currentSha?.slice(0,8)||'')}</option>`).join(''):'<option value="">No tasks created yet</option>';
  if(sel.dataset.sig!==taskOpts){sel.innerHTML=taskOpts;sel.dataset.sig=taskOpts;}
  if(t)sel.value=t.taskId;
- const profOpts=profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)} (${p.gates?.length||0} gates)</option>`).join('');
+ const profOpts=profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)} (${p.gates?.length||0} gates · ${p.releaseEligible?'Release policy':'Quick dev only'})</option>`).join('');
  if(profSel.dataset.sig!==profOpts){profSel.innerHTML=profOpts;profSel.dataset.sig=profOpts;}
  const rec=v15State.reconcileSummary;
  set('v15RecoveryNotice',rec&&rec.recoveredTasks>0?`Startup recovery moved ${rec.recoveredTasks} interrupted task(s) to RECOVERY_REQUIRED (no automatic replay).`:'State persisted transactionally in local SQLite.');
@@ -117,7 +117,9 @@ function v15RenderOrchestration(){
  set('v15TaskConversation',t?.conversationId?`Session ${t.conversationId.slice(0,14)}…`:'No Antigravity session bound');
  const latestVal=(v15State.validations||[])[0]||null;
  set('v15TaskDigest',latestVal?.evidenceDigest?latestVal.evidenceDigest.slice(0,12):'—');
- set('v15TaskObs',latestVal?`${latestVal.status} · ${date(latestVal.observedAt)}`:'No validation run yet');
+ const cfgTag=latestVal?.gateConfigDigest?`cfg ${latestVal.gateConfigDigest.slice(0,8)}`:'';
+ const modeTag=latestVal?.executionMode==='isolated_vm'?'Isolated VM':latestVal?.executionMode==='trusted_local'?'Trusted local (not OS sandbox)':'';
+ set('v15TaskObs',latestVal?`${latestVal.status}${modeTag?' · '+modeTag:''}${cfgTag?' · '+cfgTag:''} · ${latestVal.releaseEligible?'Release-eligible':'Quick dev only'}`:'No validation run yet');
 
  const trRows=v15State.transitions||[];
  set('v15TransitionCount',`${trRows.length} transitions`);
@@ -138,18 +140,25 @@ function v15RenderOrchestration(){
   set('v15HookSnippet',`# Set REPX_STUDIO_URL=http://127.0.0.1:${location.port||8787} and REPX_BRIDGE_TOKEN=<contents of bridge token file>\nnode "${(t?.repoPath||'D:\\\\WorkStation\\\\CI-CD-Studio').replaceAll('"','')}\\\\antigravity\\\\hook-relay.mjs" Stop`);
  }
 
- const hasTask=!!t,runningVal=latestVal?.status==='RUNNING';
+ const hasTask=!!t;
  const validPass=latestVal?.status==='PASS'&&!!latestVal?.evidenceDigest;
+ const releasePass=validPass&&latestVal?.releaseEligible===true;
  $('v15BtnValidate').disabled=v15ActionBusy||!hasTask||!['HANDOFF','FAILED','EVIDENCE_STALE','TIMED_OUT','RECOVERY_REQUIRED'].includes(st);
  $('v15BtnReviewEvidence').disabled=!hasTask||!latestVal;
  $('v15BtnCheckFreshness').disabled=v15ActionBusy||!hasTask||!latestVal;
  $('v15BtnReject').disabled=v15ActionBusy||!hasTask||st!=='AWAITING_APPROVAL';
  $('v15BtnRepair').disabled=v15ActionBusy||!hasTask||!['FAILED','BLOCKED','TIMED_OUT'].includes(st)||!latestVal;
  $('v15BtnCancel').disabled=v15ActionBusy||!hasTask||['COMPLETE','CANCELLED'].includes(st);
- $('v15BtnApproveLocal').disabled=v15ActionBusy||!hasTask||st!=='AWAITING_APPROVAL'||!validPass;
- $('v15BtnAuthorizeDelivery').disabled=v15ActionBusy||!hasTask||st!=='APPROVED'||!validPass;
+ $('v15BtnApproveLocal').disabled=v15ActionBusy||!hasTask||st!=='AWAITING_APPROVAL'||!releasePass;
+ $('v15BtnAuthorizeDelivery').disabled=v15ActionBusy||!hasTask||st!=='APPROVED'||!releasePass;
+ if($('v15BtnConfirmDelivery'))$('v15BtnConfirmDelivery').disabled=v15ActionBusy||!hasTask||st!=='DELIVERY_AUTHORIZED'||!releasePass;
  $('v15ManualHandoffBtn').disabled=v15ActionBusy||!hasTask||!['IDLE','IMPLEMENTING','REPAIR_AUTHORIZED','REPAIRING'].includes(st);
  $('v15RecoverBox').hidden=!hasTask||st!=='RECOVERY_REQUIRED';
+ if(t&&st==='DELIVERY_AUTHORIZED'&&$('v15ApprovalStatus')){
+  set('v15ApprovalStatus',`Delivery authorized for ${t.currentSha?.slice(0,12)||'revision'} — NOT yet delivered. Execute GitHub push/PR manually, then confirm delivery.`);
+ }else if(t&&validPass&&latestVal?.releaseEligible===false&&$('v15ApprovalStatus')){
+  set('v15ApprovalStatus',`Passing run ${latestVal.validationId} used quick/non-release profile (${latestVal.gateConfigVersion}) and cannot authorize approval or delivery.`);
+ }
 
  const approvals=v15State.approvals||[];
  $('v15ApprovalRows').innerHTML=approvals.length?approvals.map(a=>`<tr><td class="small">${esc(a.scope)}</td><td>${v15Badge(a.invalidatedAt?'REVOKED':a.decision,a.invalidatedAt?'red':a.decision==='approved'||a.decision==='authorized'?'green':'red','shield')}</td><td class="mono small">${esc(a.commitSha?.slice(0,12))}</td><td class="mono small">${esc(a.evidenceDigest?.slice(0,12))}</td><td class="small">${esc(a.actor)}${a.invalidatedReason?`<div class="small red">${esc(a.invalidatedReason)}</div>`:''}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">No approval records yet for this task.</td></tr>';
@@ -247,11 +256,14 @@ $('v15ManualHandoffBtn')?.addEventListener('click',async()=>{
  }catch(err){set('v15ApprovalStatus',err.message);}finally{v15ActionBusy=false;await v15LoadState(v15SelectedTaskId);}
 });
 
+$('v15OrchTrustedLocal')?.addEventListener('change',e=>{if($('v15TrustedLocalExec'))$('v15TrustedLocalExec').checked=e.target.checked;});
+
 $('v15BtnValidate')?.addEventListener('click',async()=>{
  const t=v15Task();if(!t||v15ActionBusy)return;v15ActionBusy=true;
  try{
-  await v15Post('/api/orchestration/validate',{taskId:t.taskId,profileId:t.gateProfileId});
-  set('v15ApprovalStatus',`Validation started in isolated git worktree for ${t.currentSha?.slice(0,12)}…`);
+  const trusted=$('v15OrchTrustedLocal')?.checked===true;
+  await v15Post('/api/orchestration/validate',{taskId:t.taskId,trustedLocalExecution:trusted});
+  set('v15ApprovalStatus',`Validation started (${trusted?'explicit trusted-code local mode (not an OS sandbox)':'isolated VM auto mode'}) for ${t.currentSha?.slice(0,12)}…`);
  }catch(err){set('v15ApprovalStatus',err.message);}finally{v15ActionBusy=false;await v15LoadState(v15SelectedTaskId);}
 });
 
@@ -307,11 +319,29 @@ $('v15BtnApproveLocal')?.addEventListener('click',async()=>{
 $('v15BtnAuthorizeDelivery')?.addEventListener('click',async()=>{
  const t=v15Task(),val=(v15State?.validations||[])[0];if(!t||!val||v15ActionBusy)return;
  const phrase=`AUTHORIZE DELIVERY ${val.commitSha}`;
- const typed=await openActionDialog({title:'Authorize delivery (GitHub PR / Push)',message:`Separate delivery gate after local approval. Marks task COMPLETE so you may push/open PR manually in GitHub (no automatic merge occurs).`,expectedPhrase:phrase,confirmLabel:'Authorize delivery'});
+ const typed=await openActionDialog({title:'Authorize delivery (GitHub PR / Push)',message:`Authorizes delivery of ${val.commitSha.slice(0,12)} ONLY. Does NOT execute git push/PR or mark the task delivered yet.`,expectedPhrase:phrase,confirmLabel:'Authorize delivery'});
  if(!typed)return;v15ActionBusy=true;
  try{
   await v15Post('/api/orchestration/authorize-delivery',{taskId:t.taskId,confirm:typed});
-  set('v15ApprovalStatus',`Remote delivery authorized for exact commit ${val.commitSha.slice(0,12)}. Push or merge manually in GitHub.`);
+  set('v15ApprovalStatus',`Delivery authorized (NOT yet delivered) for ${val.commitSha.slice(0,12)}. Execute push/PR manually on GitHub, then confirm delivery completed.`);
+ }catch(err){set('v15ApprovalStatus',err.message);}finally{v15ActionBusy=false;await v15LoadState(v15SelectedTaskId);}
+});
+
+$('v15BtnConfirmDelivery')?.addEventListener('click',async()=>{
+ const t=v15Task(),val=(v15State?.validations||[])[0];if(!t||!val||v15ActionBusy)return;
+ const phrase=`CONFIRM DELIVERED ${val.commitSha}`;
+ const res=await openActionDialog({
+  title:'Confirm manual delivery execution completed',
+  message:`Record actual GitHub push/PR execution for exact commit ${val.commitSha.slice(0,12)} and mark task COMPLETE.`,
+  extraLabel:'Delivery reference (PR URL, pushed branch SHA, or tag)',
+  extraPlaceholder:'e.g., https://github.com/owner/repo/pull/123 or pushed SHA',
+  expectedPhrase:phrase,
+  confirmLabel:'Mark delivered',
+ });
+ if(!res||typeof res!=='object')return;v15ActionBusy=true;
+ try{
+  await v15Post('/api/orchestration/confirm-delivery',{taskId:t.taskId,confirm:res.confirm,deliveryReference:res.extra});
+  set('v15ApprovalStatus',`Delivery confirmed for exact commit ${val.commitSha.slice(0,12)} (${res.extra}).`);
  }catch(err){set('v15ApprovalStatus',err.message);}finally{v15ActionBusy=false;await v15LoadState(v15SelectedTaskId);}
 });
 

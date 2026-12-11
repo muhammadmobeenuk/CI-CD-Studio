@@ -13,6 +13,12 @@ function redactBasic(value) {
     .slice(0, 8192);
 }
 
+function responseForEvent(hookEventName) {
+  if (hookEventName === 'PreToolUse') return JSON.stringify({ decision: 'allow' }) + '\n';
+  if (hookEventName === 'Stop') return JSON.stringify({ decision: 'stop' }) + '\n';
+  return '{}\n';
+}
+
 async function main() {
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
@@ -29,6 +35,7 @@ async function main() {
     return;
   }
 
+  const okOut = responseForEvent(payload?.hookEventName);
   const port = Number(process.env.REPX_STUDIO_PORT || 8787);
   const dataDir = defaultDataDir();
   const tokenPath = process.env.REPX_BRIDGE_TOKEN_FILE || path.join(dataDir, 'agent-bridge-token');
@@ -38,12 +45,12 @@ async function main() {
     try {
       bridgeToken = readFileSync(tokenPath, 'utf8').trim();
     } catch {
-      process.stdout.write('{}\n');
+      process.stdout.write(okOut);
       return;
     }
   }
   if (!bridgeToken) {
-    process.stdout.write('{}\n');
+    process.stdout.write(okOut);
     return;
   }
 
@@ -77,7 +84,7 @@ async function main() {
   } catch {
     // Always fail open so Studio downtime never blocks Antigravity tool execution.
   }
-  process.stdout.write('{}\n');
+  process.stdout.write(okOut);
 }
 
 main().catch(() => {

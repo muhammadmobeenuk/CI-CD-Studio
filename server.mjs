@@ -79,12 +79,12 @@ function tokensEqual(a,b){
 const ALLOWED_POST_PATHS=new Set([
  '/api/cancel','/api/local-delivery','/api/retry-reviewed','/api/evidence','/api/pipelines','/api/deployment',
  '/api/agent/events','/api/agent/connect','/api/agent/probe',
- '/api/orchestration/tasks','/api/orchestration/handoff','/api/orchestration/validate',
+ '/api/orchestration/tasks','/api/orchestration/rebind','/api/orchestration/handoff','/api/orchestration/validate',
  '/api/orchestration/check-freshness','/api/orchestration/reject','/api/orchestration/repair-authorize',
- '/api/orchestration/approve','/api/orchestration/authorize-delivery','/api/orchestration/cancel',
- '/api/orchestration/recover','/api/orchestration/emergency-stop',
+ '/api/orchestration/approve','/api/orchestration/authorize-delivery','/api/orchestration/confirm-delivery',
+ '/api/orchestration/cancel','/api/orchestration/recover','/api/orchestration/emergency-stop',
 ]);
-export function createMonitor({port=8787,request=github,now=Date.now,controls=false,readLog=githubLog,historyPath=':memory:',background=false,infrastructure=createInfrastructure(),releaseDirectory=null,reviewedReruns=false,repository=REPO,workspaces=null,deploymentEnabled=false,previewPort=8791,dataDir=null,instanceId=null,studioDir=DEFAULT_STUDIO_DIR,legacyDeliveryPending=false,orchestrationPath=null,bridgeToken=null,agentFetch=globalThis.fetch,readRemoteCi=null}={}){
+export function createMonitor({port=8787,request=github,now=Date.now,controls=false,readLog=githubLog,historyPath=':memory:',background=false,infrastructure=createInfrastructure(),releaseDirectory=null,reviewedReruns=false,repository=REPO,workspaces=null,deploymentEnabled=false,previewPort=8791,dataDir=null,instanceId=null,studioDir=DEFAULT_STUDIO_DIR,legacyDeliveryPending=false,orchestrationPath=null,bridgeToken=null,agentFetch=globalThis.fetch,readRemoteCi=null,probeVm=null,runVmGate=null}={}){
  if(!validRepository(repository))throw Error('Invalid repository scope');
  const specialized=repository===REPO;
  if(!specialized&&(controls||reviewedReruns||releaseDirectory||deploymentEnabled))throw Error('Additional repositories are read-only; specialized controls unavailable');
@@ -96,8 +96,9 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
  const orchestration=specialized?createOrchestrationStore(orchDbPath):null;
  const reconcileSummary=orchestration?orchestration.reconcileOnStartup():null;
  const antigravity=orchestration?createAntigravityAdapter(orchestration,{now,fetchImpl:agentFetch}):null;
- const validationEngine=orchestration?createValidationEngine(orchestration,{dataDir,now,readRemoteCi}):null;
+ const validationEngine=orchestration?createValidationEngine(orchestration,{dataDir,studioDir,now,readRemoteCi,probeVm,runVmGate}):null;
  const activeValidationPromises=new Set();
+ const activeRepairLocks=new Set();
  const nonce=randomBytes(32).toString('hex');
  const orchestrationToken=randomBytes(32).toString('hex');
  const resolvedBridgeToken=specialized?resolveOrCreateBridgeToken(dataDir,bridgeToken):null;
@@ -141,7 +142,7 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
   const allowedOrigins=new Set([`http://${HOST}:${boundPort}`,`http://localhost:${boundPort}`]);
   const urlObj=new URL(req.url,'http://127.0.0.1');
   const pathname=urlObj.pathname;
-  const forceRefresh=urlObj.searchParams.get('refresh')==='1';
+  const forceRefresh=urlObj.searchParams.get('refresh')==='1'||req.headers['x-repx-refresh']==='1';
   const portfolioNavigation=req.method==='GET'&&pathname==='/'&&req.headers['sec-fetch-site']==='same-site'&&req.headers['sec-fetch-mode']==='navigate'&&req.headers['sec-fetch-dest']==='document';
   if(!allowedHosts.has(req.headers.host)||(req.headers.origin&&(!allowedOrigins.has(req.headers.origin)||req.headers.origin!==`http://${req.headers.host}`))||(['cross-site','same-site'].includes(req.headers['sec-fetch-site'])&&!portfolioNavigation))return send(403,{error:'Local same-origin access required'});
   if(req.method!=='GET'&&!(req.method==='POST'&&ALLOWED_POST_PATHS.has(pathname)))return send(405,{error:'Unsupported operation'});
@@ -187,9 +188,26 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       throw Object.assign(Error('Same-origin local orchestration token required'),{safe:true,status:403});
      }
     };
+    const assertValidationOwnership=(task,val,{requireCurrentSha=true,requireCurrentAttempt=false}={})=>{
+     if(!val)throw Object.assign(Error('Validation run not found'),{safe:true,status:404});
+     if(val.taskId!==task.taskId)throw Object.assign(Error(`Validation ${val.validationId} belongs to another task (${val.taskId})`),{safe:true,status:403});
+     if(val.repository!==task.repository)throw Object.assign(Error(`Validation repository mismatch (${val.repository} != ${task.repository})`),{safe:true,status:409});
+     if(val.repoPath&&task.repoPath&&path.resolve(val.repoPath)!==path.resolve(task.repoPath))throw Object.assign(Error('Validation repository path differs from task binding'),{safe:true,status:409});
+     if(requireCurrentSha&&val.commitSha!==task.currentSha)throw Object.assign(Error(`Validation commit ${val.commitSha?.slice(0,12)} does not match task current revision ${task.currentSha?.slice(0,12)}`),{safe:true,status:409});
+     if(requireCurrentAttempt&&task.currentAttemptId&&val.attemptId!==task.currentAttemptId)throw Object.assign(Error(`Validation attempt (${val.attemptId}) does not match current attempt (${task.currentAttemptId})`),{safe:true,status:409});
+    };
+    const assertConnectionOwnership=(task,connectionId)=>{
+     if(!connectionId)return null;
+     const conn=orchestration.getConnection(connectionId);
+     if(!conn)throw Object.assign(Error(`Antigravity connection not found: ${connectionId}`),{safe:true,status:404});
+     if(conn.workspacePath&&task.repoPath&&path.resolve(conn.workspacePath).toLowerCase()!==path.resolve(task.repoPath).toLowerCase()){
+      throw Object.assign(Error(`Connection ${connectionId} is bound to workspace ${conn.workspacePath}, not task repo ${task.repoPath}`),{safe:true,status:409});
+     }
+     return conn;
+    };
     try{
      if(req.method==='GET'&&pathname==='/api/validation/profiles'){
-      return send(200,{profiles:validationEngine.listProfiles(),observedAt:timestamp(now())});
+      return send(200,{profiles:validationEngine.listProfiles(),profileErrors:validationEngine.listProfileErrors(),observedAt:timestamp(now())});
      }
      if(req.method==='GET'&&pathname==='/api/orchestration/audit'){
       const limit=Math.min(500,Math.max(1,Number(urlObj.searchParams.get('limit')||100)));
@@ -212,6 +230,7 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
        validations:orchestration.listValidationRuns(selectedTaskId,20),
        allValidations:orchestration.listValidationRuns(null,25),
        activeValidationIds:validationEngine.activeValidationIds(),
+       activeValidationDiagnostics:validationEngine.getActiveDiagnostics(),
        repairPackages:orchestration.listRepairPackages(selectedTaskId,20),
        approvals:orchestration.listApprovals(selectedTaskId,30),
        allApprovals:orchestration.listApprovals(null,50),
@@ -251,8 +270,14 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
        }catch{}
       }
       if(!validSha(commitSha))return send(400,{error:'A valid 40-character git commit SHA is required'});
+      const profileErrors=validationEngine.listProfileErrors();
+      if(b.gateProfileId&&profileErrors[b.gateProfileId])return send(400,{error:profileErrors[b.gateProfileId]});
       const profiles=validationEngine.listProfiles();
-      const gateProfileId=profiles.some(p=>p.id===b.gateProfileId)?b.gateProfileId:'ci-cd-studio';
+      const matchedProfile=b.gateProfileId?profiles.find(p=>p.id===b.gateProfileId):profiles.find(p=>p.id==='ci-cd-studio');
+      if(b.gateProfileId&&!matchedProfile)return send(400,{error:`Unknown gate profile: ${b.gateProfileId}`});
+      const gateProfileId=matchedProfile?.id||'ci-cd-studio';
+      const taskRepo=validRepository(b.repository)?b.repository:(validRepository(matchedProfile?.repository)?matchedProfile.repository:repository);
+      if(b.connectionId){assertConnectionOwnership({repoPath},b.connectionId);}
       const maxRepairs=Number.isSafeInteger(b.maxRepairs)&&b.maxRepairs>=1&&b.maxRepairs<=10?b.maxRepairs:3;
       const taskId=`task-${randomUUID().slice(0,12)}`;
       const attemptId=`att-${randomUUID().slice(0,12)}`;
@@ -260,7 +285,7 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
        taskId,
        title:b.title||'Engineering verification task',
        objective:b.objective||'Implement and verify changes against repository quality gates',
-       repository:validRepository(b.repository)?b.repository:repository,
+       repository:taskRepo,
        repoPath,
        branch:branch||'main',
        baseSha:commitSha,
@@ -284,6 +309,46 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       }
       return send(201,{task});
      }
+     if(pathname==='/api/orchestration/rebind'){
+      const b=await readJson(8192);
+      const task=orchestration.getTask(b.taskId);
+      if(!task)return send(404,{error:'Task not found'});
+      if(['VALIDATING','COMPLETE'].includes(task.state))return send(409,{error:`Cannot rebind task while in state ${task.state}`});
+      const nextRepoPath=b.repoPath?path.resolve(b.repoPath):task.repoPath;
+      if(!nextRepoPath||!existsSync(nextRepoPath))return send(400,{error:'Repository path does not exist on this workstation'});
+      let nextBranch=typeof b.branch==='string'&&b.branch.trim()?b.branch.trim():task.branch;
+      let nextSha=validSha(b.commitSha)?b.commitSha:task.currentSha;
+      if(b.useHead===true){
+       try{
+        const {stdout:headOut}=await exec('git',['-C',nextRepoPath,'rev-parse','HEAD'],{timeout:5000,windowsHide:true});
+        if(validSha(headOut.trim()))nextSha=headOut.trim();
+        if(!b.branch){
+         const {stdout:brOut}=await exec('git',['-C',nextRepoPath,'rev-parse','--abbrev-ref','HEAD'],{timeout:5000,windowsHide:true});
+         if(brOut.trim())nextBranch=brOut.trim();
+        }
+       }catch{}
+      }
+      if(!validSha(nextSha))return send(400,{error:'Valid 40-character commit SHA required for rebind'});
+      const profileErrors=validationEngine.listProfileErrors();
+      if(b.gateProfileId&&profileErrors[b.gateProfileId])return send(400,{error:profileErrors[b.gateProfileId]});
+      const profiles=validationEngine.listProfiles();
+      const nextProfileId=b.gateProfileId||task.gateProfileId;
+      if(!profiles.some(p=>p.id===nextProfileId))return send(400,{error:`Unknown gate profile: ${nextProfileId}`});
+      const nextRepo=validRepository(b.repository)?b.repository:task.repository;
+      const rebindReason=b.reason||`Explicit task rebind (${nextProfileId}, ${nextBranch}@${nextSha.slice(0,12)})`;
+      orchestration.invalidateApprovalsForTask(task.taskId,rebindReason,'human_operator');
+      orchestration.invalidateValidationsForTask(task.taskId,rebindReason);
+      const nextAttemptNum=task.attemptCount+1;
+      const newAttemptId=`att-${randomUUID().slice(0,12)}`;
+      orchestration.createAttempt({attemptId:newAttemptId,taskId:task.taskId,attemptNumber:nextAttemptNum,kind:'rebind',revisionSha:nextSha,branch:nextBranch,worktreePath:nextRepoPath,conversationId:task.conversationId});
+      if(['HANDOFF','AWAITING_APPROVAL','APPROVED','DELIVERY_AUTHORIZED','FAILED','BLOCKED','TIMED_OUT'].includes(task.state)){
+       applyTransition(orchestration,{taskId:task.taskId,toState:'EVIDENCE_STALE',eventType:'task_rebound',eventId:`rebind:${task.taskId}:${Date.now()}:${randomUUID().slice(0,6)}`,actor:'human_operator',reason:rebindReason,attemptId:newAttemptId,newRevisionSha:nextSha,taskUpdates:{repository:nextRepo,repoPath:nextRepoPath,branch:nextBranch,gateProfileId:nextProfileId,attemptCount:nextAttemptNum}});
+      }else{
+       orchestration.updateTaskFields(task.taskId,{repository:nextRepo,repoPath:nextRepoPath,branch:nextBranch,currentSha:nextSha,gateProfileId:nextProfileId,currentAttemptId:newAttemptId,attemptCount:nextAttemptNum});
+      }
+      orchestration.appendAudit({category:'task',action:'rebind_task',actor:'human_operator',taskId:task.taskId,revisionSha:nextSha,outcome:'rebound',detail:rebindReason});
+      return send(200,{task:orchestration.getTask(task.taskId)});
+     }
      if(pathname==='/api/orchestration/handoff'){
       const b=await readJson(8192);
       const task=orchestration.getTask(b.taskId);
@@ -293,7 +358,10 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
        try{const {stdout}=await exec('git',['-C',task.repoPath,'rev-parse','HEAD'],{timeout:5000,windowsHide:true});if(validSha(stdout.trim()))sha=stdout.trim();}catch{}
       }
       if(!validSha(sha))return send(400,{error:'Valid 40-character commit SHA required for handoff'});
-      if(sha!==task.currentSha){orchestration.invalidateApprovalsForTask(task.taskId,'Revision changed at manual handoff','human_operator');}
+      if(sha!==task.currentSha){
+       orchestration.invalidateApprovalsForTask(task.taskId,'Revision changed at manual handoff','human_operator');
+       orchestration.invalidateValidationsForTask(task.taskId,'Revision changed at manual handoff');
+      }
       if(task.state==='IDLE'){
        applyTransition(orchestration,{taskId:task.taskId,toState:'IMPLEMENTING',eventType:'manual_start',eventId:`mstart:${task.taskId}:${Date.now()}`,actor:'human_operator',reason:'Manual implementation start before handoff',newRevisionSha:sha});
       }else if(task.state==='REPAIR_AUTHORIZED'){
@@ -311,18 +379,29 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       if(!['HANDOFF','FAILED','EVIDENCE_STALE','TIMED_OUT','RECOVERY_REQUIRED'].includes(task.state)){
        return send(409,{error:`Task must be in HANDOFF, FAILED, EVIDENCE_STALE, TIMED_OUT, or RECOVERY_REQUIRED before validation (current: ${task.state})`});
       }
-      const runPromise=validationEngine.runValidation({taskId:task.taskId,attemptId:task.currentAttemptId,repoPath:b.repoPath||task.repoPath,repository:task.repository,branch:b.branch||task.branch,commitSha:validSha(b.commitSha)?b.commitSha:task.currentSha,profileId:b.profileId||task.gateProfileId,actor:'human_operator'});
-      const latestVal=orchestration.listValidationRuns(task.taskId,1)[0];
+      if(b.repoPath&&path.resolve(b.repoPath)!==path.resolve(task.repoPath))return send(409,{error:'Validation cannot override task repoPath without /api/orchestration/rebind'});
+      if(b.branch&&b.branch!==task.branch)return send(409,{error:'Validation cannot override task branch without /api/orchestration/rebind'});
+      if(b.commitSha&&b.commitSha!==task.currentSha)return send(409,{error:'Validation cannot override task commitSha without /api/orchestration/rebind'});
+      if(b.profileId&&b.profileId!==task.gateProfileId)return send(409,{error:'Validation cannot override task gateProfileId without /api/orchestration/rebind'});
+      let resolveStarted;
+      const startedPromise=new Promise(r=>{resolveStarted=r;});
+      const runPromise=validationEngine.runValidation({taskId:task.taskId,attemptId:task.currentAttemptId,repoPath:task.repoPath,repository:task.repository,branch:task.branch,commitSha:task.currentSha,profileId:task.gateProfileId,executionMode:b.executionMode||'auto',trustedLocalExecution:b.trustedLocalExecution===true,onStarted:resolveStarted,actor:'human_operator'});
       if(b.wait===true){
        const val=await runPromise;
        return send(200,{validation:val,task:orchestration.getTask(task.taskId)});
       }
       activeValidationPromises.add(runPromise);
       runPromise.catch(()=>{}).finally(()=>activeValidationPromises.delete(runPromise));
-      return send(202,{started:true,taskId:task.taskId,validationId:latestVal?.validationId||null,state:'VALIDATING'});
+      const startedValId=await Promise.race([startedPromise,runPromise.then(v=>v?.validationId)]);
+      return send(202,{started:true,taskId:task.taskId,validationId:startedValId||null,state:'VALIDATING'});
      }
      if(pathname==='/api/orchestration/check-freshness'){
       const b=await readJson(4096);
+      if(b.validationId&&b.taskId){
+       const task=orchestration.getTask(b.taskId);
+       if(!task)return send(404,{error:'Task not found'});
+       assertValidationOwnership(task,orchestration.getValidationRun(b.validationId),{requireCurrentSha:false});
+      }
       return send(200,await validationEngine.verifyEvidenceFreshness({taskId:b.taskId,validationId:b.validationId||null}));
      }
      if(pathname==='/api/orchestration/reject'){
@@ -330,10 +409,11 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       const task=orchestration.getTask(b.taskId);
       if(!task)return send(404,{error:'Task not found'});
       if(task.state!=='AWAITING_APPROVAL')return send(409,{error:`Cannot reject task in state ${task.state}; expected AWAITING_APPROVAL`});
-      const val=orchestration.listValidationRuns(task.taskId,1)[0];
+      const val=b.validationId?orchestration.getValidationRun(b.validationId):orchestration.listValidationRuns(task.taskId,1)[0];
+      if(val)assertValidationOwnership(task,val,{requireCurrentSha:true});
       orchestration.invalidateApprovalsForTask(task.taskId,b.reason||'Rejected by human operator','human_operator');
       if(val){
-       orchestration.createApproval({taskId:task.taskId,attemptId:task.currentAttemptId,validationId:val.validationId,scope:'local_revision',decision:'rejected',repository:task.repository,branch:task.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest||'',gateConfigVersion:val.gateConfigVersion,note:b.reason||'Revision rejected by operator',actor:'human_operator'});
+       orchestration.createApproval({taskId:task.taskId,attemptId:task.currentAttemptId,validationId:val.validationId,scope:'local_revision',decision:'rejected',repository:task.repository,branch:task.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest||'',gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:b.reason||'Revision rejected by operator',actor:'human_operator'});
       }
       const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'FAILED',eventType:'operator_rejected',eventId:`reject:${task.taskId}:${Date.now()}`,actor:'human_operator',reason:b.reason||'Revision rejected by human operator',taskUpdates:{lastError:b.reason||'Rejected by operator'}});
       return send(200,{task:tr.task});
@@ -342,38 +422,65 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       const b=await readJson(8192);
       const task=orchestration.getTask(b.taskId);
       if(!task)return send(404,{error:'Task not found'});
-      if(!['FAILED','BLOCKED','TIMED_OUT'].includes(task.state))return send(409,{error:`Cannot authorize repair from state ${task.state}`});
-      if(task.repairCount>=task.maxRepairs&&b.overrideLimit!==true){
-       return send(409,{error:`Maximum repair limit (${task.repairCount}/${task.maxRepairs}) reached. Escalate or review manually before authorizing additional repairs.`});
+      if(activeRepairLocks.has(task.taskId))return send(409,{error:'Concurrent repair authorization already in progress for this task'});
+      activeRepairLocks.add(task.taskId);
+      try{
+       if(!['FAILED','BLOCKED','TIMED_OUT'].includes(task.state))return send(409,{error:`Cannot authorize repair from state ${task.state}`});
+       if(task.repairCount>=task.maxRepairs&&b.overrideLimit!==true){
+        return send(409,{error:`Maximum repair limit (${task.repairCount}/${task.maxRepairs}) reached. Escalate or review manually before authorizing additional repairs.`});
+       }
+       const val=b.validationId?orchestration.getValidationRun(b.validationId):orchestration.listValidationRuns(task.taskId,1)[0];
+       if(!val)return send(409,{error:'No validation evidence found for repair package generation'});
+       assertValidationOwnership(task,val,{requireCurrentSha:true,requireCurrentAttempt:true});
+       if(val.status==='PASS')return send(409,{error:'Cannot authorize repair against a passing validation run'});
+       const targetConnectionId=b.connectionId||task.connectionId||null;
+       if(targetConnectionId)assertConnectionOwnership(task,targetConnectionId);
+       const claimKey=`${task.taskId}:${val.validationId}:${task.currentAttemptId||'none'}`;
+       const existingPkgs=orchestration.listRepairPackages(task.taskId,50);
+       if(orchestration.hasRepairClaim(claimKey)||existingPkgs.some(p=>p.validationId===val.validationId&&(p.dispatchStatus==='claiming'||p.dispatchStatus==='uncertain'))){
+        return send(409,{error:'Repair authorization or uncertain dispatch claim already recorded for this validation attempt; reconcile before retrying'});
+       }
+       const nextAttemptNum=task.attemptCount+1;
+       const newAttemptId=`att-${randomUUID().slice(0,12)}`;
+       const initialPkg=orchestration.transaction(()=>{
+        const attempt=orchestration.createAttempt({attemptId:newAttemptId,taskId:task.taskId,attemptNumber:nextAttemptNum,kind:'repair',revisionSha:val.commitSha,branch:task.branch,conversationId:task.conversationId});
+        const built=validationEngine.buildRepairPackage({task,validationRun:val,authorizedBy:'human_operator',attemptId:attempt.attemptId,claimKey,dispatchResult:{mode:'pending',dispatchStatus:'claiming'}});
+        applyTransition(orchestration,{taskId:task.taskId,toState:'REPAIR_AUTHORIZED',eventType:'repair_authorized',eventId:`repauth:${task.taskId}:${nextAttemptNum}`,actor:'human_operator',reason:`Repair attempt #${nextAttemptNum} authorized by human operator (${built.failureClass})`,attemptId:attempt.attemptId,taskUpdates:{repairCount:task.repairCount+1,attemptCount:nextAttemptNum}});
+        return built;
+       });
+       const dispatch=await antigravity.dispatchRepair({task,repairPackage:initialPkg,connectionId:targetConnectionId,model:b.model||'flash'});
+       if(dispatch.dispatched){
+        const pkg=orchestration.updateRepairPackageDispatch(initialPkg.packageId,{dispatchMode:'conversation_service',dispatchStatus:'dispatched',dispatchedConversationId:dispatch.conversationId});
+        applyTransition(orchestration,{taskId:task.taskId,toState:'REPAIRING',eventType:'repair_dispatched',eventId:`repdisp:${task.taskId}:${nextAttemptNum}`,actor:'human_operator',reason:`Repair session ${dispatch.conversationId} started via Antigravity ConversationService`,attemptId:newAttemptId,taskUpdates:{conversationId:dispatch.conversationId}});
+        return send(200,{task:orchestration.getTask(task.taskId),repairPackage:pkg,dispatch});
+       }
+       if(dispatch.uncertain){
+        const pkg=orchestration.updateRepairPackageDispatch(initialPkg.packageId,{dispatchMode:'uncertain',dispatchStatus:'uncertain',dispatchedConversationId:null,dispatchError:dispatch.error||'Uncertain external agent dispatch'});
+        applyTransition(orchestration,{taskId:task.taskId,toState:'RECOVERY_REQUIRED',eventType:'repair_dispatch_uncertain',eventId:`repuncertain:${task.taskId}:${nextAttemptNum}`,actor:'human_operator',reason:`Agent repair dispatch outcome uncertain: ${dispatch.error}`,attemptId:newAttemptId,taskUpdates:{lastError:dispatch.error}});
+        return send(502,{error:`Agent dispatch outcome uncertain; task moved to RECOVERY_REQUIRED (duplicate dispatch blocked): ${dispatch.error}`,uncertain:true,task:orchestration.getTask(task.taskId),repairPackage:pkg,dispatch});
+       }
+       const pkg=orchestration.updateRepairPackageDispatch(initialPkg.packageId,{dispatchMode:'manual_handoff',dispatchStatus:'manual_handoff',dispatchedConversationId:null});
+       return send(200,{task:orchestration.getTask(task.taskId),repairPackage:pkg,dispatch});
+      }finally{
+       activeRepairLocks.delete(task.taskId);
       }
-      const val=b.validationId?orchestration.getValidationRun(b.validationId):orchestration.listValidationRuns(task.taskId,1)[0];
-      if(!val)return send(409,{error:'No validation evidence found for repair package generation'});
-      const nextAttemptNum=task.attemptCount+1;
-      const newAttemptId=`att-${randomUUID().slice(0,12)}`;
-      const attempt=orchestration.createAttempt({attemptId:newAttemptId,taskId:task.taskId,attemptNumber:nextAttemptNum,kind:'repair',revisionSha:val.commitSha,branch:task.branch,conversationId:task.conversationId});
-      const initialPkg=validationEngine.buildRepairPackage({task,validationRun:val,authorizedBy:'human_operator',dispatchResult:{mode:'pending'}});
-      const dispatch=await antigravity.dispatchRepair({task,repairPackage:initialPkg,connectionId:b.connectionId||task.connectionId,model:b.model||'flash'});
-      const pkg=orchestration.updateRepairPackageDispatch(initialPkg.packageId,{dispatchMode:dispatch.mode||'manual_handoff',dispatchedConversationId:dispatch.conversationId||null});
-      applyTransition(orchestration,{taskId:task.taskId,toState:'REPAIR_AUTHORIZED',eventType:'repair_authorized',eventId:`repauth:${task.taskId}:${nextAttemptNum}`,actor:'human_operator',reason:`Repair attempt #${nextAttemptNum} authorized by human operator (${pkg.failureClass})`,attemptId:attempt.attemptId,taskUpdates:{repairCount:task.repairCount+1,attemptCount:nextAttemptNum}});
-      if(dispatch.dispatched){
-       applyTransition(orchestration,{taskId:task.taskId,toState:'REPAIRING',eventType:'repair_dispatched',eventId:`repdisp:${task.taskId}:${nextAttemptNum}`,actor:'human_operator',reason:`Repair session ${dispatch.conversationId} started via Antigravity ConversationService`,attemptId:attempt.attemptId,taskUpdates:{conversationId:dispatch.conversationId}});
-      }
-      return send(200,{task:orchestration.getTask(task.taskId),repairPackage:pkg,dispatch});
      }
      if(pathname==='/api/orchestration/approve'){
       const b=await readJson(4096);
       const task=orchestration.getTask(b.taskId);
       if(!task)return send(404,{error:'Task not found'});
       if(task.state!=='AWAITING_APPROVAL')return send(409,{error:`Task must be in AWAITING_APPROVAL to approve revision (current: ${task.state})`});
-      const val=orchestration.listValidationRuns(task.taskId,1)[0];
+      const val=b.validationId?orchestration.getValidationRun(b.validationId):orchestration.listValidationRuns(task.taskId,1)[0];
       if(!val||val.status!=='PASS'||!val.evidenceDigest)return send(409,{error:'Passing validation evidence is required for approval'});
+      assertValidationOwnership(task,val,{requireCurrentSha:true,requireCurrentAttempt:true});
+      if(!val.releaseEligible)return send(409,{error:`Profile "${val.gateConfigVersion}" does not satisfy mandatory release policy (quick/incomplete profiles cannot authorize approval or delivery)`});
       const fresh=await validationEngine.verifyEvidenceFreshness({taskId:task.taskId,validationId:val.validationId});
       if(!fresh.fresh)return send(409,{error:`Evidence invalidated before approval: ${fresh.reason}`});
       if(b.commitSha!==val.commitSha||b.evidenceDigest!==val.evidenceDigest)return send(409,{error:'Approval commit SHA or evidence digest does not match verified evidence'});
       const expectedShort=`APPROVE ${val.commitSha.slice(0,12)}`,expectedFull=`APPROVE ${val.commitSha}`;
       if(b.confirm!==expectedShort&&b.confirm!==expectedFull)return send(400,{error:`Typed confirmation required: ${expectedShort}`});
-      const approval=orchestration.createApproval({taskId:task.taskId,attemptId:task.currentAttemptId,validationId:val.validationId,scope:'local_revision',decision:'approved',repository:task.repository,branch:task.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest,gateConfigVersion:val.gateConfigVersion,note:b.note||'Local revision approved by human operator',actor:'human_operator'});
-      const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'APPROVED',eventType:'local_revision_approved',eventId:`approve:${task.taskId}:${approval.approvalId}`,actor:'human_operator',reason:`Local revision ${val.commitSha.slice(0,12)} approved`,newRevisionSha:val.commitSha,payload:{validationId:val.validationId,evidenceDigest:val.evidenceDigest,approvalId:approval.approvalId}});
+      const approval=orchestration.createApproval({taskId:task.taskId,attemptId:task.currentAttemptId,validationId:val.validationId,scope:'local_revision',decision:'approved',repository:task.repository,branch:task.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest,gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:b.note||'Local revision approved by human operator',actor:'human_operator'});
+      const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'APPROVED',eventType:'local_revision_approved',eventId:`approve:${task.taskId}:${approval.approvalId}`,actor:'human_operator',reason:`Local revision ${val.commitSha.slice(0,12)} approved`,newRevisionSha:val.commitSha,payload:{validationId:val.validationId,evidenceDigest:val.evidenceDigest,gateConfigDigest:val.gateConfigDigest||null,approvalId:approval.approvalId}});
       return send(200,{task:tr.task,approval});
      }
      if(pathname==='/api/orchestration/authorize-delivery'){
@@ -381,28 +488,66 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       const task=orchestration.getTask(b.taskId);
       if(!task)return send(404,{error:'Task not found'});
       if(task.state!=='APPROVED')return send(409,{error:`Local revision approval is required before authorizing delivery (current: ${task.state})`});
-      const val=orchestration.listValidationRuns(task.taskId,1)[0];
+      const val=b.validationId?orchestration.getValidationRun(b.validationId):orchestration.listValidationRuns(task.taskId,1)[0];
       if(!val||val.status!=='PASS'||!val.evidenceDigest)return send(409,{error:'Verified passing validation run missing'});
+      assertValidationOwnership(task,val,{requireCurrentSha:true,requireCurrentAttempt:true});
+      if(!val.releaseEligible)return send(409,{error:`Profile "${val.gateConfigVersion}" does not satisfy mandatory release policy for delivery`});
       const fresh=await validationEngine.verifyEvidenceFreshness({taskId:task.taskId,validationId:val.validationId});
       if(!fresh.fresh)return send(409,{error:`Evidence invalidated before delivery authorization: ${fresh.reason}`});
       const localApproval=orchestration.getValidLocalApproval(task.taskId,val.commitSha,val.evidenceDigest);
-      if(!localApproval)return send(409,{error:'Valid unrevoked local approval for exact revision and evidence digest is missing'});
+      if(!localApproval||(val.gateConfigDigest&&localApproval.gateConfigDigest!==val.gateConfigDigest))return send(409,{error:'Valid unrevoked local approval matching exact revision, evidence digest, and gate config digest is missing'});
       const expected=`AUTHORIZE DELIVERY ${val.commitSha}`;
       if(b.confirm!==expected)return send(400,{error:`Full exact-SHA confirmation required: ${expected}`});
-      const deliveryApproval=orchestration.createApproval({taskId:task.taskId,attemptId:task.currentAttemptId,validationId:val.validationId,scope:'remote_delivery',decision:'authorized',repository:task.repository,branch:task.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest,gateConfigVersion:val.gateConfigVersion,note:b.note||'Delivery authorized by human operator (manual GitHub push/PR/merge remains operator-executed)',actor:'human_operator'});
-      const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'COMPLETE',eventType:'delivery_authorized',eventId:`delivery:${task.taskId}:${deliveryApproval.approvalId}`,actor:'human_operator',reason:`Remote delivery authorized for exact commit ${val.commitSha.slice(0,12)} (no automatic merge or push performed)`,newRevisionSha:val.commitSha,payload:{localApprovalId:localApproval.approvalId,deliveryApprovalId:deliveryApproval.approvalId}});
-      return send(200,{task:tr.task,approval:deliveryApproval});
+      const deliveryApproval=orchestration.createApproval({taskId:task.taskId,attemptId:task.currentAttemptId,validationId:val.validationId,scope:'remote_delivery',decision:'authorized',repository:task.repository,branch:task.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest,gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:b.note||'Delivery authorized by human operator (awaiting manual GitHub push/PR & explicit delivery confirmation)',actor:'human_operator'});
+      const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'DELIVERY_AUTHORIZED',eventType:'delivery_authorized',eventId:`delivery:${task.taskId}:${deliveryApproval.approvalId}`,actor:'human_operator',reason:`Remote delivery authorized for exact commit ${val.commitSha.slice(0,12)} (NOT yet delivered; manual push/PR execution required)`,newRevisionSha:val.commitSha,payload:{localApprovalId:localApproval.approvalId,deliveryApprovalId:deliveryApproval.approvalId}});
+      return send(200,{task:tr.task,approval:deliveryApproval,delivered:false});
+     }
+     if(pathname==='/api/orchestration/confirm-delivery'){
+      const b=await readJson(4096);
+      const task=orchestration.getTask(b.taskId);
+      if(!task)return send(404,{error:'Task not found'});
+      if(task.state!=='DELIVERY_AUTHORIZED')return send(409,{error:`Delivery must be authorized before confirming delivery completion (current: ${task.state})`});
+      const val=b.validationId?orchestration.getValidationRun(b.validationId):orchestration.listValidationRuns(task.taskId,1)[0];
+      if(!val||val.status!=='PASS'||!val.evidenceDigest)return send(409,{error:'Verified passing validation run missing'});
+      assertValidationOwnership(task,val,{requireCurrentSha:true,requireCurrentAttempt:true});
+      const fresh=await validationEngine.verifyEvidenceFreshness({taskId:task.taskId,validationId:val.validationId});
+      if(!fresh.fresh)return send(409,{error:`Evidence invalidated before delivery confirmation: ${fresh.reason}`});
+      const localApproval=orchestration.getValidLocalApproval(task.taskId,val.commitSha,val.evidenceDigest);
+      const deliveryApproval=orchestration.getValidDeliveryAuthorization(task.taskId,val.commitSha,val.evidenceDigest);
+      if(!localApproval||!deliveryApproval)return send(409,{error:'Valid unrevoked local approval and delivery authorization are required'});
+      const deliveryReference=String(b.deliveryReference||'').trim().slice(0,300);
+      if(!deliveryReference)return send(400,{error:'Execution delivery reference (PR URL, remote push SHA, or release tag) is required to confirm delivery'});
+      const expected=`CONFIRM DELIVERED ${val.commitSha}`;
+      if(b.confirm!==expected)return send(400,{error:`Full exact-SHA delivery confirmation required: ${expected}`});
+      const confirmation=orchestration.createApproval({taskId:task.taskId,attemptId:task.currentAttemptId,validationId:val.validationId,scope:'delivery_confirmed',decision:'delivered',repository:task.repository,branch:task.branch,commitSha:val.commitSha,evidenceDigest:val.evidenceDigest,gateConfigVersion:val.gateConfigVersion,gateConfigDigest:val.gateConfigDigest||null,note:`Confirmed delivered (${deliveryReference})`,actor:'human_operator'});
+      const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'COMPLETE',eventType:'delivery_confirmed',eventId:`delivered:${task.taskId}:${confirmation.approvalId}`,actor:'human_operator',reason:`Delivery confirmed for ${val.commitSha.slice(0,12)}: ${deliveryReference}`,newRevisionSha:val.commitSha,payload:{localApprovalId:localApproval.approvalId,deliveryApprovalId:deliveryApproval.approvalId,deliveryConfirmationId:confirmation.approvalId,deliveryReference}});
+      return send(200,{task:tr.task,approval:confirmation,delivered:true});
      }
      if(pathname==='/api/orchestration/cancel'){
       const b=await readJson(4096);
       const task=orchestration.getTask(b.taskId);
       if(!task)return send(404,{error:'Task not found'});
+      let terminationConfirmed=true;
+      const unconfirmedPids=[];
       for(const v of orchestration.listValidationRuns(task.taskId,5)){
-       if(v.status==='RUNNING')validationEngine.cancelValidation(v.validationId,b.reason||'Cancelled by operator');
+       if(v.status==='RUNNING'){
+        const res=await validationEngine.cancelValidation(v.validationId,b.reason||'Cancelled by operator');
+        if(res&&res.terminationConfirmed===false){terminationConfirmed=false;unconfirmedPids.push(...res.unconfirmedPids);}
+       }
       }
       orchestration.invalidateApprovalsForTask(task.taskId,b.reason||'Task cancelled by operator','human_operator');
+      const latestTask=orchestration.getTask(task.taskId);
+      if(!terminationConfirmed){
+       if(latestTask.state!=='RECOVERY_REQUIRED'){
+        applyTransition(orchestration,{taskId:task.taskId,toState:'RECOVERY_REQUIRED',eventType:'cancel_unconfirmed',eventId:`cancelerr:${task.taskId}:${Date.now()}`,actor:'human_operator',reason:`Process termination unconfirmed for PID(s): ${unconfirmedPids.join(', ')}`,taskUpdates:{lastError:`Child PIDs unconfirmed: ${unconfirmedPids.join(', ')}`}});
+       }
+       return send(500,{error:`Unable to confirm child process termination for PID(s): ${unconfirmedPids.join(', ')}`,terminationConfirmed:false,unconfirmedPids,task:orchestration.getTask(task.taskId)});
+      }
+      if(latestTask.state==='CANCELLED'){
+       return send(200,{task:latestTask,terminationConfirmed:true});
+      }
       const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'CANCELLED',eventType:'operator_cancelled',eventId:`cancel:${task.taskId}:${Date.now()}`,actor:'human_operator',reason:b.reason||'Cancelled by human operator'});
-      return send(200,{task:tr.task});
+      return send(200,{task:tr.task,terminationConfirmed:true});
      }
      if(pathname==='/api/orchestration/recover'){
       const b=await readJson(4096);
@@ -415,19 +560,25 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
      }
      if(pathname==='/api/orchestration/emergency-stop'){
       const b=await readJson(4096);
-      const stoppedValidations=validationEngine.emergencyStopAll(b.reason||'EMERGENCY STOP triggered by human operator');
+      const activeBeforeStop=new Set(orchestration.listTasks(100).filter(t=>!['COMPLETE','CANCELLED'].includes(t.state)).map(t=>t.taskId));
+      const stopRes=await validationEngine.emergencyStopAll(b.reason||'EMERGENCY STOP triggered by human operator');
       const cancelledTasks=[];
+      const unconfirmedTasks=[];
       for(const task of orchestration.listTasks(100)){
        orchestration.invalidateApprovalsForTask(task.taskId,'Revoked by EMERGENCY STOP','human_operator');
        if(!['COMPLETE','CANCELLED'].includes(task.state)){
         try{
-         const tr=applyTransition(orchestration,{taskId:task.taskId,toState:'CANCELLED',eventType:'emergency_stop',eventId:`estop:${task.taskId}:${Date.now()}:${randomUUID().slice(0,6)}`,actor:'human_operator',reason:b.reason||'Emergency stop triggered by operator'});
-         cancelledTasks.push(tr.task.taskId);
+         const target=stopRes.terminationConfirmed?'CANCELLED':'RECOVERY_REQUIRED';
+         const tr=applyTransition(orchestration,{taskId:task.taskId,toState:target,eventType:'emergency_stop',eventId:`estop:${task.taskId}:${Date.now()}:${randomUUID().slice(0,6)}`,actor:'human_operator',reason:stopRes.terminationConfirmed?(b.reason||'Emergency stop triggered by operator'):`Emergency stop left unconfirmed PID(s): ${stopRes.unconfirmedPids.join(', ')}`});
+         if(target==='CANCELLED')cancelledTasks.push(tr.task.taskId);
+         else unconfirmedTasks.push(tr.task.taskId);
         }catch{}
+       }else if(task.state==='CANCELLED'&&activeBeforeStop.has(task.taskId)){
+        cancelledTasks.push(task.taskId);
        }
       }
-      orchestration.appendAudit({category:'emergency',action:'emergency_stop',actor:'human_operator',outcome:'stopped',detail:`Stopped ${stoppedValidations.length} validation(s), cancelled ${cancelledTasks.length} task(s), revoked active approvals. Antigravity background sessions must be cancelled manually in Antigravity UI.`});
-      return send(200,{stoppedValidations,cancelledTasks,manualAgentStopRequired:true,note:'Active Studio validations and approvals stopped immediately. Antigravity does not expose programmatic stop; cancel active agent turns in Antigravity UI if needed.'});
+      orchestration.appendAudit({category:'emergency',action:'emergency_stop',actor:'human_operator',outcome:stopRes.terminationConfirmed?'stopped':'partial',detail:`Stopped ${stopRes.stoppedValidations.length} validation(s), cancelled ${cancelledTasks.length} task(s), terminationConfirmed=${stopRes.terminationConfirmed}. Antigravity background sessions must be cancelled manually in Antigravity UI.`});
+      return send(stopRes.terminationConfirmed?200:500,{stoppedValidations:stopRes.stoppedValidations,terminationConfirmed:stopRes.terminationConfirmed,unconfirmedPids:stopRes.unconfirmedPids,cancelledTasks,unconfirmedTasks,manualAgentStopRequired:true,note:'Active Studio validations and approvals stopped immediately. Antigravity does not expose programmatic stop; cancel active agent turns in Antigravity UI if needed.'});
      }
      return send(404,{error:'Not found'});
     }catch(e){
@@ -496,7 +647,7 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
    return send(404,{error:'Not found'});
   }catch(e){const msg=e.code==='ENOENT'?'GitHub CLI not found. Install gh or add it to PATH.':e.killed?'GitHub request timed out.':now()<cooldownUntil?'GitHub rate limit reached. Polling paused for up to 60 seconds.':'GitHub data unavailable. Check gh auth status, permissions or connectivity.';return send(502,{error:msg});}
  });
- server.maxConnections=32;server.keepAliveTimeout=5000;server.maxRequestsPerSocket=100;server.setTimeout(120000,socket=>socket.destroy());server.on('listening',()=>{if(deploymentEnabled&&delivery){try{deployment=createDeployment(delivery,{port:previewPort});}catch{console.error('Preview service could not initialize; deployment disabled.');}}if(background){backgroundTimer=setInterval(backgroundPoll,specialized?60000:120000);backgroundTimer.unref();void backgroundPoll();if(antigravity){heartbeatTimer=setInterval(()=>antigravity.checkHeartbeats(),30000);heartbeatTimer.unref();}}});server.on('close',()=>{clearInterval(backgroundTimer);clearInterval(heartbeatTimer);validationEngine?.emergencyStopAll('Studio server closing');history.close();pipelines?.close();orchestration?.close();if(deployment)void deployment.close().finally(()=>delivery.close());else if(delivery)void delivery.close();});return server;
+ server.maxConnections=32;server.keepAliveTimeout=5000;server.maxRequestsPerSocket=100;server.setTimeout(120000,socket=>socket.destroy());server.on('listening',()=>{if(deploymentEnabled&&delivery){try{deployment=createDeployment(delivery,{port:previewPort});}catch{console.error('Preview service could not initialize; deployment disabled.');}}if(background){backgroundTimer=setInterval(backgroundPoll,specialized?60000:120000);backgroundTimer.unref();void backgroundPoll();if(antigravity){heartbeatTimer=setInterval(()=>antigravity.checkHeartbeats(),30000);heartbeatTimer.unref();}}});server.on('close',()=>{clearInterval(backgroundTimer);clearInterval(heartbeatTimer);void validationEngine?.emergencyStopAll('Studio server closing');history.close();pipelines?.close();orchestration?.close();if(deployment)void deployment.close().finally(()=>delivery.close());else if(delivery)void delivery.close();});return server;
 }
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const cliArg=prefix=>process.argv.find(x=>x.startsWith(prefix))?.slice(prefix.length)||null;

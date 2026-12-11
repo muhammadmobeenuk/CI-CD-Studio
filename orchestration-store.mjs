@@ -189,7 +189,35 @@ export function createOrchestrationStore(filename = ':memory:') {
     CREATE INDEX IF NOT EXISTS idx_audit_seq ON audit_log(seq);
   `);
 
-  const schemaVersion = ensureSchemaVersion(db, 'orchestration', 1);
+  function hasColumn(table, column) {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all();
+    return cols.some(c => c.name === column);
+  }
+
+  const schemaVersion = ensureSchemaVersion(db, 'orchestration', 2, () => {
+    if (!hasColumn('validation_runs', 'gate_config_digest')) {
+      db.exec('ALTER TABLE validation_runs ADD COLUMN gate_config_digest TEXT');
+    }
+    if (!hasColumn('validation_runs', 'execution_mode')) {
+      db.exec('ALTER TABLE validation_runs ADD COLUMN execution_mode TEXT');
+    }
+    if (!hasColumn('validation_runs', 'release_eligible')) {
+      db.exec('ALTER TABLE validation_runs ADD COLUMN release_eligible INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!hasColumn('approvals', 'gate_config_digest')) {
+      db.exec('ALTER TABLE approvals ADD COLUMN gate_config_digest TEXT');
+    }
+    if (!hasColumn('repair_packages', 'dispatch_status')) {
+      db.exec("ALTER TABLE repair_packages ADD COLUMN dispatch_status TEXT NOT NULL DEFAULT 'pending'");
+    }
+    if (!hasColumn('repair_packages', 'claim_key')) {
+      db.exec('ALTER TABLE repair_packages ADD COLUMN claim_key TEXT');
+    }
+    if (!hasColumn('repair_packages', 'dispatch_error')) {
+      db.exec('ALTER TABLE repair_packages ADD COLUMN dispatch_error TEXT');
+    }
+    db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_repair_claim ON repair_packages(claim_key) WHERE claim_key IS NOT NULL');
+  });
 
   let txDepth = 0;
   function transaction(fn) {
@@ -320,6 +348,9 @@ export function createOrchestrationStore(filename = ':memory:') {
     snapshotId: r.snapshot_id,
     worktreePath: r.worktree_path,
     gateConfigVersion: r.gate_config_version,
+    gateConfigDigest: r.gate_config_digest || null,
+    executionMode: r.execution_mode || null,
+    releaseEligible: !!r.release_eligible,
     environment: safeJsonParse(r.environment_json, {}),
     status: r.status,
     evidenceDigest: r.evidence_digest,
@@ -342,7 +373,10 @@ export function createOrchestrationStore(filename = ':memory:') {
     escalated: !!r.escalated,
     package: safeJsonParse(r.package_json, {}),
     dispatchMode: r.dispatch_mode,
+    dispatchStatus: r.dispatch_status || 'pending',
+    claimKey: r.claim_key || null,
     dispatchedConversationId: r.dispatched_conversation_id,
+    dispatchError: r.dispatch_error || null,
     authorizedBy: r.authorized_by,
     authorizedAt: r.authorized_at,
     createdAt: r.created_at,
@@ -360,6 +394,7 @@ export function createOrchestrationStore(filename = ':memory:') {
     commitSha: r.commit_sha,
     evidenceDigest: r.evidence_digest,
     gateConfigVersion: r.gate_config_version,
+    gateConfigDigest: r.gate_config_digest || null,
     note: r.note,
     actor: r.actor,
     createdAt: r.created_at,
@@ -527,6 +562,8 @@ export function createOrchestrationStore(filename = ':memory:') {
       const colMap = {
         title: 'title',
         objective: 'objective',
+        repository: 'repository',
+        repoPath: 'repo_path',
         branch: 'branch',
         baseSha: 'base_sha',
         currentSha: 'current_sha',
@@ -649,8 +686,8 @@ export function createOrchestrationStore(filename = ':memory:') {
       const t = run.startedAt || nowIso();
       return transaction(() => {
         db.prepare(`
-          INSERT INTO validation_runs(validation_id, task_id, attempt_id, repository, repo_path, branch, commit_sha, snapshot_id, worktree_path, gate_config_version, environment_json, status, evidence_digest, invalidated_reason, started_at, completed_at, observed_at)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          INSERT INTO validation_runs(validation_id, task_id, attempt_id, repository, repo_path, branch, commit_sha, snapshot_id, worktree_path, gate_config_version, gate_config_digest, execution_mode, release_eligible, environment_json, status, evidence_digest, invalidated_reason, started_at, completed_at, observed_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         `).run(
           run.validationId,
           run.taskId || null,
@@ -662,6 +699,9 @@ export function createOrchestrationStore(filename = ':memory:') {
           run.snapshotId,
           run.worktreePath || null,
           run.gateConfigVersion,
+          run.gateConfigDigest || null,
+          run.executionMode || null,
+          run.releaseEligible ? 1 : 0,
           JSON.stringify(run.environment || {}),
           run.status || 'RUNNING',
           run.evidenceDigest || null,
@@ -678,6 +718,9 @@ export function createOrchestrationStore(filename = ':memory:') {
       const colMap = {
         status: 'status',
         worktreePath: 'worktree_path',
+        gateConfigDigest: 'gate_config_digest',
+        executionMode: 'execution_mode',
+        releaseEligible: 'release_eligible',
         evidenceDigest: 'evidence_digest',
         invalidatedReason: 'invalidated_reason',
         completedAt: 'completed_at',
@@ -687,8 +730,20 @@ export function createOrchestrationStore(filename = ':memory:') {
       if (!entries.length) return this.getValidationRun(validationId);
       const sql = `UPDATE validation_runs SET ${entries.map(([k]) => `${colMap[k]}=?`).join(', ')} WHERE validation_id=?`;
       return transaction(() => {
-        db.prepare(sql).run(...entries.map(([, v]) => v), validationId);
+        db.prepare(sql).run(...entries.map(([k, v]) => (k === 'releaseEligible' ? (v ? 1 : 0) : v)), validationId);
         return mapValidation(db.prepare('SELECT * FROM validation_runs WHERE validation_id=?').get(validationId));
+      });
+    },
+
+    invalidateValidationsForTask(taskId, reason = 'Task configuration or revision changed') {
+      const t = nowIso();
+      return transaction(() => {
+        const res = db.prepare(`
+          UPDATE validation_runs
+          SET status='STALE', invalidated_reason=?, observed_at=?
+          WHERE task_id=? AND status IN ('PASS','RUNNING','PENDING')
+        `).run(reason, t, taskId);
+        return res.changes;
       });
     },
 
@@ -744,8 +799,8 @@ export function createOrchestrationStore(filename = ':memory:') {
       const t = pkg.createdAt || nowIso();
       return transaction(() => {
         db.prepare(`
-          INSERT INTO repair_packages(package_id, task_id, attempt_id, validation_id, revision_sha, failure_class, failure_fingerprint, repeated_failure_count, escalated, package_json, dispatch_mode, dispatched_conversation_id, authorized_by, authorized_at, created_at)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          INSERT INTO repair_packages(package_id, task_id, attempt_id, validation_id, revision_sha, failure_class, failure_fingerprint, repeated_failure_count, escalated, package_json, dispatch_mode, dispatch_status, claim_key, dispatched_conversation_id, dispatch_error, authorized_by, authorized_at, created_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         `).run(
           pkg.packageId,
           pkg.taskId,
@@ -757,8 +812,11 @@ export function createOrchestrationStore(filename = ':memory:') {
           pkg.repeatedFailureCount ?? 0,
           pkg.escalated ? 1 : 0,
           JSON.stringify(pkg.package || {}),
-          pkg.dispatchMode,
+          pkg.dispatchMode || 'pending',
+          pkg.dispatchStatus || 'pending',
+          pkg.claimKey || null,
           pkg.dispatchedConversationId || null,
+          pkg.dispatchError || null,
           pkg.authorizedBy || 'human_operator',
           pkg.authorizedAt || t,
           t
@@ -767,11 +825,18 @@ export function createOrchestrationStore(filename = ':memory:') {
       });
     },
 
-    updateRepairPackageDispatch(packageId, { dispatchMode, dispatchedConversationId = null } = {}) {
+    hasRepairClaim(claimKey) {
+      if (!claimKey) return false;
+      return !!db.prepare('SELECT 1 FROM repair_packages WHERE claim_key=?').get(claimKey);
+    },
+
+    updateRepairPackageDispatch(packageId, { dispatchMode, dispatchStatus = null, dispatchedConversationId = null, dispatchError = null } = {}) {
       return transaction(() => {
-        db.prepare('UPDATE repair_packages SET dispatch_mode=?, dispatched_conversation_id=? WHERE package_id=?').run(
+        db.prepare('UPDATE repair_packages SET dispatch_mode=?, dispatch_status=COALESCE(?, dispatch_status), dispatched_conversation_id=?, dispatch_error=? WHERE package_id=?').run(
           dispatchMode || 'manual_handoff',
+          dispatchStatus,
           dispatchedConversationId || null,
+          dispatchError || null,
           packageId
         );
         return mapRepair(db.prepare('SELECT * FROM repair_packages WHERE package_id=?').get(packageId));
@@ -796,8 +861,8 @@ export function createOrchestrationStore(filename = ':memory:') {
       const t = a.createdAt || nowIso();
       return transaction(() => {
         db.prepare(`
-          INSERT INTO approvals(approval_id, task_id, attempt_id, validation_id, scope, decision, repository, branch, commit_sha, evidence_digest, gate_config_version, note, actor, created_at, invalidated_at, invalidated_reason)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          INSERT INTO approvals(approval_id, task_id, attempt_id, validation_id, scope, decision, repository, branch, commit_sha, evidence_digest, gate_config_version, gate_config_digest, note, actor, created_at, invalidated_at, invalidated_reason)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         `).run(
           a.approvalId || `appr-${randomUUID().slice(0, 12)}`,
           a.taskId,
@@ -810,6 +875,7 @@ export function createOrchestrationStore(filename = ':memory:') {
           a.commitSha,
           a.evidenceDigest,
           a.gateConfigVersion,
+          a.gateConfigDigest || null,
           a.note || null,
           a.actor || 'human_operator',
           t,
@@ -824,6 +890,16 @@ export function createOrchestrationStore(filename = ':memory:') {
       const r = db.prepare(`
         SELECT * FROM approvals
         WHERE task_id=? AND scope='local_revision' AND decision='approved'
+          AND commit_sha=? AND evidence_digest=? AND invalidated_at IS NULL
+        ORDER BY created_at DESC LIMIT 1
+      `).get(taskId, commitSha, evidenceDigest);
+      return r ? mapApproval(r) : null;
+    },
+
+    getValidDeliveryAuthorization(taskId, commitSha, evidenceDigest) {
+      const r = db.prepare(`
+        SELECT * FROM approvals
+        WHERE task_id=? AND scope='remote_delivery' AND decision='authorized'
           AND commit_sha=? AND evidence_digest=? AND invalidated_at IS NULL
         ORDER BY created_at DESC LIMIT 1
       `).get(taskId, commitSha, evidenceDigest);
@@ -865,9 +941,25 @@ export function createOrchestrationStore(filename = ':memory:') {
           db.prepare("UPDATE validation_gates SET status='CANCELLED', completed_at=? WHERE validation_id=? AND status IN ('RUNNING','PENDING')").run(t, v.validation_id);
         }
 
-        const validatingTasks = db.prepare("SELECT * FROM tasks WHERE state IN ('VALIDATING','REPAIR_AUTHORIZED')").all();
+        const uncertainClaims = db.prepare("SELECT * FROM repair_packages WHERE dispatch_status IN ('claiming','uncertain')").all();
+        let uncertainDispatchCount = 0;
+        const recoveredTaskIds = new Set();
+        for (const claim of uncertainClaims) {
+          uncertainDispatchCount++;
+          db.prepare("UPDATE repair_packages SET dispatch_mode='uncertain', dispatch_status='uncertain', dispatch_error=? WHERE package_id=?").run(
+            'Studio restarted before repair dispatch outcome was confirmed; manual reconciliation required before retry.',
+            claim.package_id
+          );
+        }
+
+        const validatingTasks = db.prepare("SELECT * FROM tasks WHERE state IN ('VALIDATING','REPAIR_AUTHORIZED') OR task_id IN (SELECT task_id FROM repair_packages WHERE dispatch_status='uncertain')").all();
         for (const task of validatingTasks) {
-          const reason = `Studio restarted while task was in ${task.state}; manual verification required (never auto-replayed).`;
+          if (['COMPLETE', 'CANCELLED', 'RECOVERY_REQUIRED'].includes(task.state)) continue;
+          recoveredTaskIds.add(task.task_id);
+          const hasUncertainClaim = uncertainClaims.some(c => c.task_id === task.task_id);
+          const reason = hasUncertainClaim
+            ? 'Studio restarted with an uncertain agent repair dispatch claim; reconcile manually (never auto-replayed).'
+            : `Studio restarted while task was in ${task.state}; manual verification required (never auto-replayed).`;
           db.prepare("UPDATE tasks SET state='RECOVERY_REQUIRED', last_error=?, updated_at=? WHERE task_id=?").run(reason, t, task.task_id);
           db.prepare(`
             INSERT INTO state_transitions(task_id, attempt_id, from_state, to_state, event_type, event_id, actor, reason, revision_sha, payload_json, created_at)
@@ -882,7 +974,7 @@ export function createOrchestrationStore(filename = ':memory:') {
             'system_recovery',
             reason,
             task.current_sha,
-            '{}',
+            JSON.stringify({ hasUncertainClaim }),
             t
           );
           db.prepare('INSERT INTO audit_log(category, action, actor, task_id, revision_sha, outcome, detail, created_at) VALUES(?,?,?,?,?,?,?,?)').run(
@@ -893,7 +985,8 @@ export function createOrchestrationStore(filename = ':memory:') {
         const staleConns = db.prepare("UPDATE agent_connections SET status='unknown', state_source='inferred', updated_at=? WHERE status IN ('connected','active','running')").run(t).changes;
         return {
           cancelledValidations: activeVals.length,
-          recoveredTasks: validatingTasks.length,
+          recoveredTasks: recoveredTaskIds.size,
+          uncertainDispatches: uncertainDispatchCount,
           resetConnections: staleConns,
         };
       });

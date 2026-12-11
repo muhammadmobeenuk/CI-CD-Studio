@@ -36,7 +36,7 @@ if($('v15ProcessHealth')){
  if($('v15DeliveryLegacyNote'))set('v15DeliveryLegacyNote',h?.legacyDeliveryPending?'Legacy local-delivery data detected — run: node maintenance.mjs migrate-delivery':'Isolated runtime data active (node maintenance.mjs migrate-delivery)');
 }
 }
-async function loadInfra(force=false){if(infraBusy)return;infraBusy=true;$('infraRefresh').disabled=true;try{const [a,b]=await Promise.allSettled([get(force?'/api/infrastructure?refresh=1':'/api/infrastructure'),get('/api/health')]);renderInfra(a.status==='fulfilled'?a.value:null);renderHealth(b.status==='fulfilled'?b.value:null);}finally{infraBusy=false;$('infraRefresh').disabled=false;}}
+async function loadInfra(force=false){if(infraBusy)return;infraBusy=true;$('infraRefresh').disabled=true;try{const [a,b]=await Promise.allSettled([get('/api/infrastructure',force),get('/api/health')]);renderInfra(a.status==='fulfilled'?a.value:null);renderHealth(b.status==='fulfilled'?b.value:null);}finally{infraBusy=false;$('infraRefresh').disabled=false;}}
 $('infraRefresh').onclick=()=>loadInfra(true);
 function renderSecurity(){seRender();}
 $('chooseSecurityRun').onclick=()=>changeView('pipeline');

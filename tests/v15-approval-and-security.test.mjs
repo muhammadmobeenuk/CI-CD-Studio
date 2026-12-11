@@ -22,6 +22,7 @@ function initRepo() {
   writeFileSync(path.join(dir, 'app.mjs'), 'export const x = 1;\n');
   git(dir, 'add', '.');
   git(dir, 'commit', '-m', 'init');
+  git(dir, 'remote', 'add', 'origin', 'https://github.com/muhammadmobeenuk/RepX-AI.git');
   return { dir, sha: git(dir, 'rev-parse', 'HEAD') };
 }
 
@@ -77,11 +78,16 @@ test('approval centre enforces token, separates local approval from delivery aut
     path.join(dataDir, 'gate-profiles', 'fast.json'),
     JSON.stringify({
       id: 'fast',
-      name: 'Fast Test',
+      name: 'Fast Release Policy Test',
       version: '1.0.0',
+      releaseEligible: true,
       gates: [
         { id: 'id', name: 'Identity', category: 'identity', required: true, kind: 'internal_revision_fence' },
+        { id: 'deps', name: 'Deps', category: 'dependency', required: true, command: 'node', args: ['-e', 'process.exit(0)'] },
         { id: 'chk', name: 'Syntax', category: 'static', required: true, command: 'node', args: ['--check', 'app.mjs'], commandLabel: 'node --check app.mjs' },
+        { id: 'bld', name: 'Build', category: 'build', required: true, command: 'node', args: ['-e', 'process.exit(0)'] },
+        { id: 'tst', name: 'Tests', category: 'tests', required: true, command: 'node', args: ['-e', 'process.exit(0)'] },
+        { id: 'sec', name: 'Security', category: 'security', required: true, command: 'node', args: ['-e', 'process.exit(0)'] },
       ],
     })
   );
@@ -130,13 +136,14 @@ test('approval centre enforces token, separates local approval from delivery aut
     assert.equal(created.task.state, 'IMPLEMENTING');
 
     // Cannot skip HANDOFF
-    assert.equal((await post('/api/orchestration/validate', { taskId, wait: true })).status, 409);
+    assert.equal((await post('/api/orchestration/validate', { taskId, wait: true, trustedLocalExecution: true })).status, 409);
 
     const handed = await (await post('/api/orchestration/handoff', { taskId, commitSha: sha })).json();
     assert.equal(handed.task.state, 'HANDOFF');
 
-    const valRes = await (await post('/api/orchestration/validate', { taskId, wait: true })).json();
+    const valRes = await (await post('/api/orchestration/validate', { taskId, wait: true, trustedLocalExecution: true })).json();
     assert.equal(valRes.validation.status, 'PASS');
+    assert.equal(valRes.validation.releaseEligible, true);
     assert.equal(valRes.task.state, 'AWAITING_APPROVAL');
 
     // Cannot authorize delivery before local approval
@@ -145,7 +152,7 @@ test('approval centre enforces token, separates local approval from delivery aut
     // Wrong confirmation rejected
     assert.equal((await post('/api/orchestration/approve', { taskId, commitSha: sha, evidenceDigest: valRes.validation.evidenceDigest, confirm: 'APPROVE wrong' })).status, 400);
 
-    // Local approval succeeds -> APPROVED (still NOT COMPLETE)
+    // Local approval succeeds -> APPROVED (still NOT DELIVERY_AUTHORIZED or COMPLETE)
     const approved = await (await post('/api/orchestration/approve', {
       taskId,
       commitSha: sha,
@@ -155,13 +162,24 @@ test('approval centre enforces token, separates local approval from delivery aut
     assert.equal(approved.task.state, 'APPROVED');
     assert.equal(approved.approval.scope, 'local_revision');
 
-    // Separate delivery authorization succeeds -> COMPLETE
-    const delivered = await (await post('/api/orchestration/authorize-delivery', {
+    // Separate delivery authorization succeeds -> DELIVERY_AUTHORIZED (NOT yet delivered / COMPLETE!)
+    const deliveredAuth = await (await post('/api/orchestration/authorize-delivery', {
       taskId,
       confirm: `AUTHORIZE DELIVERY ${sha}`,
     })).json();
-    assert.equal(delivered.task.state, 'COMPLETE');
-    assert.equal(delivered.approval.scope, 'remote_delivery');
+    assert.equal(deliveredAuth.task.state, 'DELIVERY_AUTHORIZED');
+    assert.equal(deliveredAuth.delivered, false);
+    assert.equal(deliveredAuth.approval.scope, 'remote_delivery');
+
+    // Explicit delivery confirmation with execution reference moves DELIVERY_AUTHORIZED -> COMPLETE
+    const confirmed = await (await post('/api/orchestration/confirm-delivery', {
+      taskId,
+      confirm: `CONFIRM DELIVERED ${sha}`,
+      deliveryReference: 'https://github.com/muhammadmobeenuk/RepX-AI/pull/42',
+    })).json();
+    assert.equal(confirmed.task.state, 'COMPLETE');
+    assert.equal(confirmed.delivered, true);
+    assert.equal(confirmed.approval.scope, 'delivery_confirmed');
 
     // Emergency stop terminates active slow validation immediately
     const slowTask = (await (await post('/api/orchestration/tasks', {
@@ -172,7 +190,7 @@ test('approval centre enforces token, separates local approval from delivery aut
       gateProfileId: 'slow',
     })).json()).task;
     await post('/api/orchestration/handoff', { taskId: slowTask.taskId, commitSha: sha });
-    const started = await post('/api/orchestration/validate', { taskId: slowTask.taskId });
+    const started = await post('/api/orchestration/validate', { taskId: slowTask.taskId, trustedLocalExecution: true });
     assert.equal(started.status, 202);
 
     const estop = await (await post('/api/orchestration/emergency-stop', { reason: 'Operator abort' })).json();
@@ -223,7 +241,7 @@ test('repair-authorize inserts exactly one repair package row per authorization'
       gateProfileId: 'failfast',
     })).json()).task;
     await post('/api/orchestration/handoff', { taskId: t.taskId, commitSha: sha });
-    const val = await (await post('/api/orchestration/validate', { taskId: t.taskId, wait: true })).json();
+    const val = await (await post('/api/orchestration/validate', { taskId: t.taskId, wait: true, trustedLocalExecution: true })).json();
     assert.equal(val.validation.status, 'FAIL');
     assert.equal(val.task.state, 'FAILED');
 

@@ -1,4 +1,4 @@
-# Antigravity Integration Architecture & Capabilities — V15.0.0
+# Antigravity Integration Architecture & Capabilities — V15.0.1
 
 Studio V15 integrates with the installed Antigravity environment exclusively via officially documented local interfaces. Zero speculative APIs or fabricated telemetry are implemented.
 
@@ -6,15 +6,15 @@ Studio V15 integrates with the installed Antigravity environment exclusively via
 
 ### A. Official Lifecycle Hooks (`antigravity/hook-relay.mjs`, `antigravity/hooks.example.json`)
 - Supported hook events: `SessionStart`, `PreToolUse`, `PostToolUse`, `PreInvocation`, `PostInvocation`, `Stop`.
-- `antigravity/hook-relay.mjs` reads stdin JSON safely, enforces a bounded payload limit (64 KiB), authenticates to Studio `POST /api/agent/events` using `X-RepX-Bridge-Token` read from `REPX_BRIDGE_TOKEN` or `dataDir/agent-bridge-token`, and **fails open (exits 0)** when Studio is offline so coding turns are never blocked.
-- All hook event payloads are stripped of recognized secrets (`redact.mjs`) and duplicate `eventId` deliveries are idempotently ignored.
+- `antigravity/hook-relay.mjs` reads stdin protojson payloads, enforces a bounded payload limit, emits strict protojson responses (`PreToolUse -> {"decision":"allow"}`, `Stop -> {"decision":"stop"}`, others `{}`), authenticates to Studio `POST /api/agent/events` using `X-RepX-Bridge-Token` read from `REPX_BRIDGE_TOKEN` or `REPX_BRIDGE_TOKEN_FILE` (`dataDir/agent-bridge-token`), and **fails open (exits 0)** when Studio is offline so coding turns are never blocked.
+- All hook event payloads are stripped of recognized secrets (`redact.mjs`) and duplicate `eventId` deliveries are idempotently ignored. Live Antigravity `CreateConversation` verification (`a8728b7e-a266-4b07-b20d-c22659dfa5b7`) confirmed real `SessionStart` and `Stop` events arriving end-to-end through `.agents/hooks.json` -> `hook-relay.mjs` -> Studio.
 
 ### B. Loopback Language Server `ConversationService` Connect API (`antigravity-adapter.mjs`)
 - Connects strictly to validated loopback endpoints (`127.0.0.1:<port>` or `localhost:<port>`) with in-memory `x-antigravity-csrf-token` header forwarding (`CSRF` tokens are never written to SQLite).
 - Supported RPC methods probed/used:
   - `GetConversation` (`probeConnection`)
   - `ListConversations`
-  - `CreateConversation` (`dispatchRepair` creates a bounded repair handoff session with `taskObjective`, exact `revisionSha`, failed gates, extracted errors flagged explicitly as **untrusted data**, and previous attempt count).
+  - `CreateConversation` (`dispatchRepair` creates a bounded repair handoff session with `taskObjective`, exact `revisionSha`, failed gates, extracted errors flagged explicitly as **untrusted data**, and previous attempt count). Studio claims a transactional `claimKey` (`repair_packages` unique `idx_repair_claim`, `dispatch_status='claiming'`) plus in-memory lock before calling `CreateConversation`, blocking duplicate concurrent dispatches (`409`) and moving uncertain external dispatch outcomes to `RECOVERY_REQUIRED` (`502`).
 
 ## 2. Explicit Capability & Control Matrix
 

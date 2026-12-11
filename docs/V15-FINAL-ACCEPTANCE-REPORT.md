@@ -1,8 +1,20 @@
-# CI/CD Studio V15.0.0 — Final Acceptance & Forensic Audit Report
+# CI/CD Studio V15.0.1 — Final Acceptance & Forensic Audit Report
 
-- **Release Version**: `15.0.0` (API Compatibility Protocol Version: `12`)
-- **Development Branch**: `feat/v15-studio-upgrade` (branched from baseline commit `611bdb8788132d1143a0c9081e47ff0bb0f503a3`)
-- **Verification Environment**: Windows host (`Node.js v26.13.0`, Git, authenticated `gh` CLI, Windows PowerShell 5.1, headless Chromium via Playwright MCP)
+- **Release Version**: `15.0.1` (API Compatibility Protocol Version: `12`)
+- **Development Branch**: `feat/v15-studio-upgrade` (branched from `611bdb8788132d1143a0c9081e47ff0bb0f503a3`, remediating reviewed `1ce5b94437dc81b87d09edb9f37cf3e245b504ad`)
+- **Verification Environment**: Windows host (`Node.js v26.13.0`, Git, authenticated `gh` CLI, Windows PowerShell 5.1, Python 3.13 + Playwright Chromium, headless Chromium)
+
+---
+
+## 0. V15.0.1 Pre-Merge Remediation Verification Summary
+
+All 19 pre-merge findings (P0.1–P0.9, P1.10–P1.19) and 14 mandatory regression scenarios were implemented and verified without weakening tests or inflating ratings:
+
+- **14-Gate RepX-AI Profile & Release Policy (P0.1–P0.2)**: Replaced `vm_only_unsupported` placeholders with real executable gates matching `RepX-AI/.github/workflows/backend-ci.yml`; enforced mandatory release categories, rejected empty/zero-required/duplicate-ID profiles, and blocked approval/delivery on quick/incomplete profiles.
+- **Immutable Bindings, Config Digest & Remote Identity (P0.3–P0.6)**: Enforced task binding + `/api/orchestration/rebind`, canonical `gateConfigDigest` SHA-256 invalidating evidence even when version strings are unchanged, strict canonical `github.com` remote parsing (`parseCanonicalGitHubRemote`), and fail-closed `STALE` on missing/deleted repo paths or failed Git checks.
+- **Isolation Boundaries & Process Tree Control (P0.7–P0.9)**: Disclosed explicitly that local worktrees are **not** OS security sandboxes; required `repx-ci-vm` VM execution (`isolated_vm`) or explicit `trustedLocalExecution` confirmation; isolated `TEMP`/`LOCALAPPDATA`/`APPDATA`/`HOME`/`REPX_DATA_DIR`/screenshots; verified Studio control-plane SHA-256 integrity pre/post run; implemented PID-verified async tree termination (`taskkill /T /F` + `SIGKILL` fallback) moving unconfirmed terminations to `RECOVERY_REQUIRED`.
+- **Ownership, Claim-Fenced Repair, Live Hooks, E2E & Delivery State (P1.10–P1.14)**: Enforced cross-task/connection ownership; added schema `v2` unique `claimKey` locking + `RECOVERY_REQUIRED` on uncertain dispatch; verified live Antigravity `CreateConversation` (`a8728b7e-a266-4b07-b20d-c22659dfa5b7`) `SessionStart` + `Stop` hooks via `.agents/hooks.json` -> strict protojson `hook-relay.mjs`; completed full disposable `RepX-AI` worktree E2E (`HANDOFF -> FAIL (TS2322) -> REPAIR_AUTHORIZED -> HANDOFF -> 14/14 PASS -> APPROVED -> DELIVERY_AUTHORIZED` with `delivered: false`); separated `DELIVERY_AUTHORIZED` from `COMPLETE`.
+- **CI, Playwright, Workstation Acceptance & Packaging (P1.15–P1.19)**: Added `.github/workflows/ci.yml` (`linux-quality-gates` + `windows-lifecycle-gates`), passed `31/31` inherited Python Playwright regression suites via `tools/run-browser-suites.py`, passed Windows port `8787` acceptance (`15` PASS, `0` FAIL, `1` expected non-elevated Hyper-V `REVIEW`, user history `87`/`90` preserved + `maintenance.mjs backup`/`verify` exit `0`), and verified clean V15.0.1 staging/manifest/ZIP.
 
 ---
 
@@ -36,15 +48,15 @@
 
 | Requirement / Verification Check | Classification | Command / Method | Outcome |
 |---|---|---|---|
-| Frontend bundle build & exact source parity | **VERIFIED** | `node tools/build-frontend.mjs --check` | Exit `0`; `index.html` `206,580` B (< 384 KiB), `app.js` `268,189` B (< 512 KiB) |
-| Full Node unit, integration & security suite (serial) | **VERIFIED** | `node --test --test-concurrency=1 tests/*.test.mjs` | `189 / 189` PASS, `0` FAIL, `0` SKIPPED |
-| Full Node test suite (parallel concurrency) | **VERIFIED** | `node --test tests/*.test.mjs` | `189 / 189` PASS, `0` FAIL, `0` SKIPPED |
-| Real Windows workstation lifecycle & HTTP acceptance | **VERIFIED** | `Start-Studio.ps1` -> `Get-StudioStatus.ps1` -> `acceptance/check.mjs` -> `Restart-Studio.ps1` -> `Stop-Studio.ps1` -> `--allow-stopped` (`:18795`) | GitHub observation (`50 runs`), exact run identity, host RAM/disk PASS; intentional stop (`stopped_intentionally`) cleanly distinguished; reports saved outside repo (`tempData/acceptance-reports/`) |
+| Frontend bundle build & exact source parity | **VERIFIED** | `node tools/build-frontend.mjs --check` | Exit `0` |
+| Full Node unit, integration & security suite (serial & parallel) | **VERIFIED** | `node --test --test-concurrency=1 tests/*.test.mjs` and `node --test tests/*.test.mjs` | Passes with `0` failures and `0` skipped tests (includes all V15.0.1 remediation + 14 mandatory regression tests in `tests/v15-premerge-remediation.test.mjs`) |
+| Inherited Python Playwright browser suites | **VERIFIED** | `tools/run-browser-suites.py` in isolated Python 3.13 venv | `31 / 31` suites PASS, `0` FAIL |
+| Live Antigravity hook integration | **VERIFIED** | Real `CreateConversation` (`a8728b7e-a266-4b07-b20d-c22659dfa5b7`) with `.agents/hooks.json` | Verified real `SessionStart` (`running`) and `Stop` (`idle`) hooks delivered via `hook-relay.mjs`; test conversation & `.agents/` deleted cleanly |
+| Disposable RepX-AI worktree 14-gate E2E lifecycle | **VERIFIED (`trusted_local`)** | Disposable detached worktree of `RepX-AI` (`de5e742c`) | Intentional break caught (`type_check: FAIL`, downstream `BLOCKED`) -> `REPAIR_AUTHORIZED` -> repaired `fixedSha` -> `14/14` required gates `PASS` (`unit_tests` `610s`, `browser_acceptance` `68s`, `city_arena_responsive` `140s`, `city_arena_multitab` `67s`, `build_integrity` `0.3s`) -> `APPROVED -> DELIVERY_AUTHORIZED` (`delivered: false`). Run in opt-in `trustedLocalExecution` because `repx-ci-vm` was offline |
+| Real Windows workstation lifecycle & port `8787` acceptance | **VERIFIED** | `Start-Studio.ps1 -Port 8787` -> `Get-StudioStatus.ps1` -> `acceptance/check.mjs --port=8787` -> `Stop-Studio.ps1` -> `maintenance.mjs backup/verify` | `15` PASS, `0` FAIL, `1` expected non-elevated Hyper-V `REVIEW`; `stopped_intentionally` verified; `history.sqlite` preserved (`87` attempts / `90` activity); offline DB backup/verify exit `0` |
 | Hyper-V VM telemetry on non-elevated Windows host | **BLOCKED (Expected Least Privilege)** | `Get-StudioStatus.ps1` & `acceptance/check.mjs` | Returns `guestTelemetryState: "unavailable"` without Administrator elevation by design |
-| Live Chromium browser verification (14 views x 4 viewports) | **VERIFIED** | Playwright MCP against live Studio `:18796` at `1440x950`, `1024x900`, `390x844`, `320x844` | `0` console errors/warnings, `0` horizontal overflows across all 14 views at all 4 widths, `Ctrl+K`, `?`, preferences persistence, F06 scrollbars, BUG-02, BUG-10 verified |
-| End-to-end V15 Orchestration & Approval workflow in UI | **VERIFIED** | Live UI clicks in Chromium: Create Task -> Manual Handoff -> Worktree Validation (`fast-ui-test`) -> Assurance Lab `2/2 PASS` -> Local Approval (`#confirmDialog`) -> Delivery Authorization (`COMPLETE`) + Failure & Emergency Stop paths | Both happy path (`IMPLEMENTING -> HANDOFF -> AWAITING_APPROVAL -> APPROVED -> COMPLETE`) and failure/emergency-stop paths (`FAILED -> CANCELLED`) verified end-to-end |
-| Antigravity Hooks & Loopback `ConversationService` Connect API | **VERIFIED (Local Hooks + Loopback Mock + Capability Boundary)** | `tests/v15-antigravity-adapter.test.mjs` (`hook-relay.mjs`, `fullyIdle`, quota `BLOCKED`, `GetConversation`/`CreateConversation`) | Supported RPCs & fail-open hook relay verified; unsupported upstream in-place resume/stop/metering documented honestly as manual workflows |
-| Clean staging & ZIP archive integrity | **VERIFIED** | `node tools/stage-release.mjs --write-manifest --zip=dist-staging/RepX-CI-Studio-V15.0.0.zip` + `Expand-Archive` + `node tools/verify-release.mjs --dir=...` | Strict manifest verification exits `0`; zero `.git`, `.sqlite*`, `.playwright-mcp`, `.env`, or tokens inside archive |
+| `repx-ci-vm` live SSH gate execution | **NOT TESTED (VM Offline)** | `probeVm` / `ssh` against `repx-ci-vm` | Hyper-V VM powered off during workstation testing; local `trusted_local` path verified E2E |
+| Clean staging & ZIP archive integrity | **VERIFIED** | `node tools/stage-release.mjs --write-manifest --zip=dist-staging/RepX-CI-Studio-V15.0.1.zip` + `Expand-Archive` + `node tools/verify-release.mjs --dir=...` | Strict manifest verification exits `0`; zero `.git`, `.sqlite*`, `.playwright-mcp`, `.env`, or tokens inside archive |
 | `12ui` cloud design generation | **BLOCKED (External Paid/Auth Dependency)** | Inspected `12ui-design/SKILL.md` | Not runnable offline without external auth/paid service; preserved existing dark/OLED design tokens natively |
 | Automatic push/PR/merge into `main` | **HUMAN BOUNDARY** | Isolated development branch `feat/v15-studio-upgrade` | Stopped at human review & merge authorization boundary |
 

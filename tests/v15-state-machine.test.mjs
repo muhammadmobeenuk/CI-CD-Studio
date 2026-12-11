@@ -26,9 +26,9 @@ function makeTask(store, state = 'IDLE') {
   });
 }
 
-test('state machine defines all 16 required states and enforces valid full lifecycle paths', () => {
-  assert.equal(TASK_STATES.length, 16);
-  for (const s of ['IDLE', 'IMPLEMENTING', 'HANDOFF', 'VALIDATING', 'AWAITING_APPROVAL', 'APPROVED', 'COMPLETE', 'FAILED', 'REPAIR_AUTHORIZED', 'REPAIRING', 'DISCONNECTED', 'BLOCKED', 'CANCELLED', 'TIMED_OUT', 'RECOVERY_REQUIRED', 'EVIDENCE_STALE']) {
+test('state machine defines all 17 required states and enforces valid full lifecycle paths', () => {
+  assert.equal(TASK_STATES.length, 17);
+  for (const s of ['IDLE', 'IMPLEMENTING', 'HANDOFF', 'VALIDATING', 'AWAITING_APPROVAL', 'APPROVED', 'DELIVERY_AUTHORIZED', 'COMPLETE', 'FAILED', 'REPAIR_AUTHORIZED', 'REPAIRING', 'DISCONNECTED', 'BLOCKED', 'CANCELLED', 'TIMED_OUT', 'RECOVERY_REQUIRED', 'EVIDENCE_STALE']) {
     assert.ok(TASK_STATES.includes(s), `Missing state ${s}`);
   }
   assert.equal(ALLOWED_TRANSITIONS.COMPLETE.size, 0);
@@ -62,20 +62,33 @@ test('state machine defines all 16 required states and enforces valid full lifec
       occurredAt: '2026-12-10T19:00:10Z',
       payload: { validationId: 'val-1', evidenceDigest: 'd'.repeat(64) },
     });
+    // Direct APPROVED -> COMPLETE without delivery authorization & confirmation is forbidden
+    assert.throws(
+      () => applyTransition(store, { taskId: 'task-1', toState: 'COMPLETE', eventId: 'e-skip-del', actor: 'human_operator', occurredAt: '2026-12-10T19:00:10.500Z' }),
+      /Invalid lifecycle transition/
+    );
     applyTransition(store, {
       taskId: 'task-1',
-      toState: 'COMPLETE',
+      toState: 'DELIVERY_AUTHORIZED',
       eventId: 'e11',
       actor: 'human_operator',
       occurredAt: '2026-12-10T19:00:11Z',
       payload: { localApprovalId: 'appr-1', deliveryApprovalId: 'appr-2' },
+    });
+    applyTransition(store, {
+      taskId: 'task-1',
+      toState: 'COMPLETE',
+      eventId: 'e12',
+      actor: 'human_operator',
+      occurredAt: '2026-12-10T19:00:12Z',
+      payload: { localApprovalId: 'appr-1', deliveryApprovalId: 'appr-2', deliveryConfirmationId: 'appr-3', deliveryReference: 'https://github.com/org/repo/pull/1' },
     });
 
     store.close();
     store = createOrchestrationStore(dbPath);
     const task = store.getTask('task-1');
     assert.equal(task.state, 'COMPLETE');
-    assert.equal(store.listTransitions('task-1').length, 11);
+    assert.equal(store.listTransitions('task-1').length, 12);
   } finally {
     store.close();
     rmSync(dir, { recursive: true, force: true });

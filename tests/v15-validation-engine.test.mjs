@@ -30,6 +30,7 @@ function initTempRepo() {
   writeFileSync(path.join(dir, 'ok.test.mjs'), 'import test from "node:test"; import assert from "node:assert/strict"; test("passes", () => assert.equal(1, 1));\n');
   git(dir, 'add', '.');
   git(dir, 'commit', '-m', 'initial commit');
+  git(dir, 'remote', 'add', 'origin', 'https://github.com/local/temp-repo.git');
   const sha = git(dir, 'rev-parse', 'HEAD');
   return { dir, sha };
 }
@@ -125,6 +126,7 @@ test('validation engine executes in isolated worktree snapshot, enforces freshne
       branch: 'main',
       commitSha: sha,
       profileId: 'temp-repo',
+      trustedLocalExecution: true,
       extraEnvCheck: { GH_TOKEN: 'must-be-stripped', ANTIGRAVITY_CSRF_TOKEN: 'must-be-stripped' },
     });
 
@@ -152,7 +154,7 @@ test('validation engine executes in isolated worktree snapshot, enforces freshne
     const shaFail = git(repoDir, 'rev-parse', 'HEAD');
     store.updateTaskFields('task-v1', { currentSha: shaFail });
 
-    const valFail = await engine.runValidation({ taskId: 'task-v1', repoPath: repoDir, branch: 'main', commitSha: shaFail, profileId: 'temp-repo' });
+    const valFail = await engine.runValidation({ taskId: 'task-v1', repoPath: repoDir, branch: 'main', commitSha: shaFail, profileId: 'temp-repo', trustedLocalExecution: true });
     assert.equal(valFail.status, 'FAIL');
     assert.equal(store.getTask('task-v1').state, 'FAILED');
 

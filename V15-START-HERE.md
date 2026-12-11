@@ -1,6 +1,6 @@
-# RepX DevOps Studio V15.0.0 — Installation & Operations Guide
+# RepX DevOps Studio V15.0.1 — Installation & Operations Guide
 
-Studio V15.0.0 upgrades RepX DevOps Studio into a local-first, human-controlled AI engineering and CI/CD orchestration console for Windows and Linux workstations without external npm runtime dependencies or paid AI APIs.
+Studio V15.0.1 upgrades RepX DevOps Studio into a local-first, human-controlled AI engineering and CI/CD orchestration console for Windows and Linux workstations without external npm runtime dependencies or paid AI APIs.
 
 ## Prerequisites
 
@@ -61,11 +61,16 @@ Use the hardened PowerShell scripts in `windows/` (strict canonical-path + `--po
 1. Ensure Studio is running on `http://127.0.0.1:8787`.
 2. Read the auto-generated `0600` bridge token at:
    `%LOCALAPPDATA%\RepX-CI-Studio-v5\agent-bridge-token`
-3. Configure official Antigravity hooks using `antigravity/hooks.example.json` targeting `node antigravity/hook-relay.mjs <EventName>` with environment variables:
-   - `REPX_STUDIO_URL=http://127.0.0.1:8787`
-   - `REPX_BRIDGE_TOKEN=<contents of agent-bridge-token>`
-   - `REPX_REPO_ROOT=<checkout root>`
+3. Configure official Antigravity hooks using `antigravity/hooks.example.json` targeting `node ../antigravity/hook-relay.mjs` inside `.agents/` (reading protojson stdin payloads and emitting strict protojson responses) with environment variables:
+   - `REPX_STUDIO_PORT=8787` (or override `REPX_DATA_DIR` / `REPX_BRIDGE_TOKEN_FILE`)
+   - `REPX_BRIDGE_TOKEN=<contents of agent-bridge-token>` (optional if `agent-bridge-token` is readable at default `dataDir`)
 4. Optionally probe an active loopback Antigravity Language Server (`ConversationService`) from **Orchestration -> Agent connections & handoff**.
+
+## Validation Isolation & Delivery Separation (V15.0.1)
+
+- Validation defaults to `repx-ci-vm` isolated VM execution via SSH when online (`isolated_vm`). When the VM is offline, operators must explicitly confirm `trustedLocalExecution` (`trusted_local`) — local git worktrees strip sensitive env vars and isolate appdata/temp directories, **NOT** OS-level process sandboxing.
+- Only release-eligible profiles satisfying mandatory categories (`identity`, `dependency`, `static`, `build`, `tests`, plus `security`/`release`) can authorize local approval or delivery.
+- Remote delivery authorization moves a task to `DELIVERY_AUTHORIZED` (`delivered: false`); recording the external PR/push reference via **Confirm Delivery** (`CONFIRM DELIVERED <fullSha>`) moves it to `COMPLETE`.
 
 ## Workstation Verification Commands
 
@@ -81,5 +86,5 @@ node --test tests/*.test.mjs
 node acceptance/check.mjs --port=8787
 
 # Clean staging integrity + ZIP package
-node tools/stage-release.mjs --write-manifest --zip=dist-staging/RepX-CI-Studio-V15.0.0.zip
+node tools/stage-release.mjs --write-manifest --zip=dist-staging/RepX-CI-Studio-V15.0.1.zip
 ```

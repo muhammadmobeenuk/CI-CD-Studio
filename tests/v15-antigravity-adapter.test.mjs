@@ -250,13 +250,23 @@ test('hook-relay.mjs fails open when Studio is offline and delivers sanitized ho
       REPX_BRIDGE_TOKEN_FILE: tokenFile,
     });
     assert.equal(on.code, 0);
-    assert.equal(on.stdout.trim(), '{}');
+    assert.deepEqual(JSON.parse(on.stdout), { decision: 'stop' });
 
     const st = await (await fetch(`http://127.0.0.1:${port}/api/orchestration/state`, { headers: { 'X-RepX-Monitor': '1' } })).json();
     const conn = st.connections.find(c => c.conversationId === 'conv-relay-1');
     assert.ok(conn);
     assert.equal(conn.status, 'error');
     assert.doesNotMatch(conn.lastError, /ghp_123456/);
+
+    const pre = await runRelay(JSON.stringify({
+      hookEventName: 'PreToolUse',
+      conversationId: 'conv-relay-1',
+    }), {
+      REPX_STUDIO_PORT: String(port),
+      REPX_BRIDGE_TOKEN_FILE: tokenFile,
+    });
+    assert.equal(pre.code, 0);
+    assert.deepEqual(JSON.parse(pre.stdout), { decision: 'allow' });
   } finally {
     server.closeAllConnections();
     await new Promise(r => server.close(r));
