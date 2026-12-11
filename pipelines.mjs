@@ -1,6 +1,7 @@
 import {DatabaseSync} from 'node:sqlite';
 import {randomUUID} from 'node:crypto';
 import {CHECKS,validateEvidence,executeEvidence} from './evidence.mjs';
+import {ensureSchemaVersion} from './history.mjs';
 const fail=(message,status=400)=>Object.assign(Error(message),{safe:true,status});
 export function validatePlan(input){
  if(!input||typeof input.name!=='string'||!input.name.trim()||input.name.trim().length>80||!Array.isArray(input.nodes)||input.nodes.length<1||input.nodes.length>CHECKS.length)throw fail('A name and 1–4 supported stages are required');
@@ -12,9 +13,11 @@ export function validatePlan(input){
 const validUuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
 export function createPipelines(filename=':memory:'){
  const db=new DatabaseSync(filename);db.exec(`PRAGMA busy_timeout=3000; PRAGMA journal_mode=WAL; CREATE TABLE IF NOT EXISTS plans(id TEXT PRIMARY KEY, definition TEXT NOT NULL, created TEXT NOT NULL); CREATE TABLE IF NOT EXISTS executions(id TEXT PRIMARY KEY, plan_id TEXT NOT NULL, target TEXT NOT NULL, started TEXT NOT NULL, finished TEXT, report TEXT);`);
+ const schemaVersion=ensureSchemaVersion(db,'pipelines',1);
  const readPlan=r=>({id:r.id,created:r.created,...JSON.parse(r.definition)});
  const readExecution=r=>({id:r.id,planId:r.plan_id,started:r.started,finished:r.finished,target:JSON.parse(r.target),state:r.report?JSON.parse(r.report).state:'unconfirmed',report:r.report?JSON.parse(r.report):null});
  return {
+  schemaVersion,
   save(input){const p=validatePlan(input),id=randomUUID(),created=new Date().toISOString();db.exec('BEGIN IMMEDIATE');try{if(db.prepare('SELECT COUNT(*) n FROM plans').get().n>=50)throw fail('Plan library full (50). Remove an unused definition first.',409);db.prepare('INSERT INTO plans VALUES(?,?,?)').run(id,JSON.stringify(p),created);db.exec('COMMIT');return {id,created,...p};}catch(e){db.exec('ROLLBACK');throw e;}},
   remove(id){if(!validUuid(id))throw fail('Invalid plan identifier');db.exec('BEGIN IMMEDIATE');try{if(db.prepare('SELECT 1 FROM executions WHERE plan_id=? LIMIT 1').get(id))throw fail('Executed definitions are retained for audit integrity',409);if(!db.prepare('DELETE FROM plans WHERE id=?').run(id).changes)throw fail('Plan not found',404);db.exec('COMMIT');}catch(e){db.exec('ROLLBACK');throw e;}},
   plan(id){if(!validUuid(id))throw fail('Invalid plan identifier');const r=db.prepare('SELECT * FROM plans WHERE id=?').get(id);if(!r)throw fail('Plan not found',404);return readPlan(r);},

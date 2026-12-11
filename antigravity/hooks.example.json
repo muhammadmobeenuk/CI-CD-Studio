@@ -1,0 +1,42 @@
+{
+  "studio-lifecycle-bridge": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "node ../antigravity/hook-relay.mjs",
+        "timeout": 5
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "write_to_file|replace_file_content|multi_replace_file_content|edit_file|write_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ../antigravity/hook-relay.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "write_to_file|replace_file_content|multi_replace_file_content|edit_file|write_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node ../antigravity/hook-relay.mjs",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ../antigravity/hook-relay.mjs",
+        "timeout": 5
+      }
+    ]
+  }
+}

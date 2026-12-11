@@ -23,7 +23,7 @@ export async function readWindows(){
  return JSON.parse(stdout.trim().replace(/^\uFEFF/,''));
 }
 const RUNNER_DIR=process.env.REPX_RUNNER_DIR||'D:\\WorkStation\\RepX-CI-Runner';
-function resolveVmTarget(){
+export function resolveVmTarget(){
  let target=process.env.REPX_VM_SSH_HOST||'';
  if(!target){
   try{

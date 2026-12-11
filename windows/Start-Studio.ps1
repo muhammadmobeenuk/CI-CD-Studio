@@ -5,7 +5,9 @@ param(
   [int]$MaxRestarts = 5,
   [int]$RestartWindowSeconds = 300,
   [int]$MaxLogBytes = 2097152,
-  [switch]$SupervisorWorker
+  [switch]$SupervisorWorker,
+  [string]$InstanceId = '',
+  [switch]$Open
 )
 
 Set-StrictMode -Version Latest
@@ -17,8 +19,18 @@ if ($principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator))
   exit 1
 }
 
-$StudioDir = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'Studio-Common.ps1')
+
+$StudioDir = Get-StudioCanonicalPath (Split-Path -Parent $PSScriptRoot)
+$ServerScript = Join-Path $StudioDir 'server.mjs'
+if (-not (Test-Path -LiteralPath $ServerScript)) {
+  Write-Error "Missing server entrypoint at $ServerScript"
+  exit 1
+}
+
+$DataDir = Get-StudioCanonicalPath $DataDir
 $RuntimeFile = Join-Path $DataDir "studio-runtime-$Port.json"
+$StateFile = Join-Path $DataDir "studio-state-$Port.json"
 $StopFlag = Join-Path $DataDir "studio-stop-$Port.flag"
 $LogDir = Join-Path $DataDir 'logs'
 $LogFile = Join-Path $LogDir "studio-$Port.log"
@@ -27,68 +39,110 @@ $ErrLogFile = Join-Path $LogDir "studio-$Port.err.log"
 New-Item -ItemType Directory -Force -Path $DataDir, $LogDir | Out-Null
 
 function Rotate-StudioLog([string]$Path, [int]$LimitBytes) {
-  if (-not (Test-Path $Path)) { return }
-  $len = (Get-Item $Path).Length
+  if (-not (Test-Path -LiteralPath $Path)) { return }
+  $len = (Get-Item -LiteralPath $Path).Length
   if ($len -lt $LimitBytes) { return }
   for ($i = 3; $i -ge 1; $i--) {
     $src = "$Path.$i"
     $dst = "$Path." + ($i + 1)
-    if (Test-Path $src) {
-      if ($i -eq 3) { Remove-Item $src -Force -ErrorAction SilentlyContinue }
-      else { Move-Item $src $dst -Force -ErrorAction SilentlyContinue }
+    if (Test-Path -LiteralPath $src) {
+      if ($i -eq 3) { Remove-Item -LiteralPath $src -Force -ErrorAction SilentlyContinue }
+      else { Move-Item -LiteralPath $src -Destination $dst -Force -ErrorAction SilentlyContinue }
     }
   }
-  Move-Item $Path "$Path.1" -Force -ErrorAction SilentlyContinue
-}
-
-function Test-StudioHttp([int]$TargetPort) {
-  try {
-    $res = Invoke-WebRequest -Uri "http://127.0.0.1:$TargetPort/api/session" -Headers @{ 'X-RepX-Monitor' = '1' } -TimeoutSec 2 -UseBasicParsing
-    return ($res.StatusCode -eq 200)
-  } catch {
-    return $false
-  }
-}
-
-function Get-ListeningPid([int]$TargetPort) {
-  $conn = Get-NetTCPConnection -LocalPort $TargetPort -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1
-  if ($conn) { return [int]$conn.OwningProcess }
-  return $null
-}
-
-function Test-IsStudioProcess([int]$ProcessId) {
-  $p = Get-CimInstance Win32_Process -Filter "ProcessId=$ProcessId" -ErrorAction SilentlyContinue
-  if (-not $p -or -not $p.CommandLine) { return $false }
-  return ($p.CommandLine -like '*server.mjs*' -or $p.CommandLine -like '*createMonitor*')
+  Move-Item -LiteralPath $Path -Destination "$Path.1" -Force -ErrorAction SilentlyContinue
 }
 
 if ($SupervisorWorker) {
+  if ([string]::IsNullOrWhiteSpace($InstanceId)) {
+    $InstanceId = [guid]::NewGuid().ToString()
+  }
+  $supInfo = Get-StudioProcessInfo $PID
   $restartTimes = New-Object System.Collections.Generic.List[datetime]
+  $restartCount = 0
+
   while ($true) {
-    if (Test-Path $StopFlag) { break }
+    if (Test-Path -LiteralPath $StopFlag) { break }
     Rotate-StudioLog $LogFile $MaxLogBytes
     Rotate-StudioLog $ErrLogFile $MaxLogBytes
 
-    $nodeArgs = if ($Port -eq 8787) {
-      @('server.mjs')
-    } else {
-      $env:REPX_HISTORY_PATH = Join-Path $DataDir 'history.sqlite'
-      @('-e', "import('./server.mjs').then(({createMonitor,REPO})=>createMonitor({port:$Port,repository:REPO,historyPath:process.env.REPX_HISTORY_PATH,background:true}).listen($Port,'127.0.0.1'))")
+    $nodeCmd = Get-Command node.exe -ErrorAction SilentlyContinue
+    if (-not $nodeCmd) {
+      $msg = "[$(Get-Date -Format 'o')] node.exe not found on PATH."
+      Add-Content -Path $ErrLogFile -Value $msg
+      Write-StudioJsonAtomic $StateFile ([ordered]@{
+        state = 'dependency_missing'
+        port = $Port
+        studioDir = $StudioDir
+        dataDir = $DataDir
+        instanceId = $InstanceId
+        updatedAt = (Get-Date).ToUniversalTime().ToString('o')
+        lastError = 'node.exe not found on PATH'
+      })
+      exit 1
     }
 
-    $proc = Start-Process -FilePath 'node.exe' -ArgumentList $nodeArgs -WorkingDirectory $StudioDir -WindowStyle Hidden -RedirectStandardOutput $LogFile -RedirectStandardError $ErrLogFile -PassThru
-    $meta = @{
+    $nodeArgs = @(
+      "`"$ServerScript`"",
+      "--port=$Port",
+      "--data-dir=`"$DataDir`"",
+      "--instance-id=$InstanceId",
+      "--studio-root=`"$StudioDir`""
+    )
+
+    $proc = Start-Process -FilePath $nodeCmd.Source -ArgumentList $nodeArgs -WorkingDirectory $StudioDir -WindowStyle Hidden -RedirectStandardOutput $LogFile -RedirectStandardError $ErrLogFile -PassThru
+    $childInfo = Get-StudioProcessInfo $proc.Id
+    $nowIso = (Get-Date).ToUniversalTime().ToString('o')
+
+    $meta = [ordered]@{
       pid = $proc.Id
+      processCreationDate = if ($childInfo) { $childInfo.CreationDateUtc } else { $null }
+      executablePath = if ($childInfo) { $childInfo.ExecutablePath } else { $nodeCmd.Source }
       supervisorPid = $PID
+      supervisorCreationDate = if ($supInfo) { $supInfo.CreationDateUtc } else { $null }
+      supervisorExecutablePath = if ($supInfo) { $supInfo.ExecutablePath } else { $null }
+      instanceId = $InstanceId
       port = $Port
       dataDir = $DataDir
       studioDir = $StudioDir
-      startedAt = (Get-Date).ToString('o')
-    } | ConvertTo-Json -Compress
-    Set-Content -Path $RuntimeFile -Value $meta -Encoding utf8
+      startedAt = $nowIso
+      restartCount = $restartCount
+      state = 'running'
+    }
+    Write-StudioJsonAtomic $RuntimeFile $meta
+    Write-StudioJsonAtomic $StateFile ([ordered]@{
+      state = 'running'
+      pid = $proc.Id
+      supervisorPid = $PID
+      instanceId = $InstanceId
+      port = $Port
+      studioDir = $StudioDir
+      dataDir = $DataDir
+      startedAt = $nowIso
+      updatedAt = $nowIso
+      restartCount = $restartCount
+      lastError = $null
+    })
 
     $proc.WaitForExit()
-    if ((Test-Path $StopFlag) -or -not $Supervised) { break }
+    $exitCode = $proc.ExitCode
+    $endedIso = (Get-Date).ToUniversalTime().ToString('o')
+
+    if ((Test-Path -LiteralPath $StopFlag) -or -not $Supervised) {
+      Write-StudioJsonAtomic $StateFile ([ordered]@{
+        state = if (Test-Path -LiteralPath $StopFlag) { 'stopped_intentionally' } else { 'exited' }
+        previousPid = $proc.Id
+        instanceId = $InstanceId
+        port = $Port
+        studioDir = $StudioDir
+        dataDir = $DataDir
+        exitCode = $exitCode
+        stoppedAt = $endedIso
+        updatedAt = $endedIso
+        restartCount = $restartCount
+      })
+      break
+    }
 
     $now = Get-Date
     $cutoff = $now.AddSeconds(-$RestartWindowSeconds)
@@ -96,32 +150,73 @@ if ($SupervisorWorker) {
       if ($restartTimes[$i] -lt $cutoff) { $restartTimes.RemoveAt($i) }
     }
     if ($restartTimes.Count -ge $MaxRestarts) {
-      Add-Content -Path $ErrLogFile -Value "[$($now.ToString('o'))] Supervisor stopped: exceeded $MaxRestarts restarts in ${RestartWindowSeconds}s."
+      $errMsg = "Supervisor stopped: exceeded $MaxRestarts restarts in ${RestartWindowSeconds}s (last exitCode=$exitCode)."
+      Add-Content -Path $ErrLogFile -Value "[$endedIso] $errMsg"
+      Write-StudioJsonAtomic $StateFile ([ordered]@{
+        state = 'max_restarts_exceeded'
+        previousPid = $proc.Id
+        instanceId = $InstanceId
+        port = $Port
+        studioDir = $StudioDir
+        dataDir = $DataDir
+        exitCode = $exitCode
+        endedAt = $endedIso
+        updatedAt = $endedIso
+        restartCount = $restartCount
+        lastError = $errMsg
+      })
+      Remove-Item -LiteralPath $RuntimeFile -Force -ErrorAction SilentlyContinue
       break
     }
+    $restartCount++
     $restartTimes.Add($now)
+    Write-StudioJsonAtomic $StateFile ([ordered]@{
+      state = 'restarting'
+      previousPid = $proc.Id
+      instanceId = $InstanceId
+      port = $Port
+      studioDir = $StudioDir
+      dataDir = $DataDir
+      exitCode = $exitCode
+      endedAt = $endedIso
+      updatedAt = $endedIso
+      restartCount = $restartCount
+      lastError = "Process exited unexpectedly with code $exitCode; restarting in 5s"
+    })
     Start-Sleep -Seconds 5
   }
   exit 0
 }
 
-# Duplicate-instance & port-conflict guard
-$listenPid = Get-ListeningPid $Port
+# Verify node availability before spawning supervisor
+$nodeCheck = Get-Command node.exe -ErrorAction SilentlyContinue
+if (-not $nodeCheck) {
+  Write-Error 'node.exe was not found on PATH.'
+  exit 1
+}
+
+# Duplicate-instance & port-conflict guard using strict process + health identity
+$listenPid = Get-StudioListeningPid $Port
 if ($null -ne $listenPid) {
-  if ((Test-IsStudioProcess $listenPid) -and (Test-StudioHttp $Port)) {
+  $listenInfo = Get-StudioProcessInfo $listenPid
+  if ((Test-IsOwnedStudioProcess -ProcInfo $listenInfo -StudioDir $StudioDir -Port $Port -Role 'server') -and (Test-StudioHealth -TargetPort $Port -StudioDir $StudioDir -ExpectedPid $listenPid)) {
+    if ($Open) {
+      Start-Process -FilePath 'rundll32.exe' -ArgumentList @('url.dll,FileProtocolHandler', "http://127.0.0.1:$Port") -WindowStyle Hidden
+    }
     Write-Output "ALREADY_RUNNING PID=$listenPid URL=http://127.0.0.1:$Port"
     exit 0
   }
-  $procInfo = Get-Process -Id $listenPid -ErrorAction SilentlyContinue
-  $procName = if ($procInfo) { $procInfo.ProcessName } else { 'unknown' }
-  Write-Error "PORT_CONFLICT: 127.0.0.1:$Port is already in use by PID=$listenPid ($procName). Refusing to terminate unrelated process."
+  $procName = if ($listenInfo) { $listenInfo.Name } else { 'unknown' }
+  Write-Error "PORT_CONFLICT: 127.0.0.1:$Port is already in use by PID=$listenPid ($procName) not owned by $StudioDir. Refusing to terminate unrelated process."
   exit 2
 }
 
-if (Test-Path $StopFlag) { Remove-Item $StopFlag -Force -ErrorAction SilentlyContinue }
+if (Test-Path -LiteralPath $StopFlag) { Remove-Item -LiteralPath $StopFlag -Force -ErrorAction SilentlyContinue }
 
-$cmdLine = "powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File `"$PSCommandPath`" -Port $Port -DataDir `"$DataDir`" -MaxRestarts $MaxRestarts -RestartWindowSeconds $RestartWindowSeconds -MaxLogBytes $MaxLogBytes -SupervisorWorker"
+$newInstanceId = [guid]::NewGuid().ToString()
+$cmdLine = "powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File `"$PSCommandPath`" -Port $Port -DataDir `"$DataDir`" -MaxRestarts $MaxRestarts -RestartWindowSeconds $RestartWindowSeconds -MaxLogBytes $MaxLogBytes -InstanceId `"$newInstanceId`" -SupervisorWorker"
 if ($Supervised) { $cmdLine += ' -Supervised' }
+
 $cim = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmdLine; CurrentDirectory = $StudioDir }
 if ($cim.ReturnValue -ne 0) {
   Write-Error "Failed to spawn detached Studio supervisor (Win32_Process.Create ReturnValue=$($cim.ReturnValue))"
@@ -130,16 +225,58 @@ if ($cim.ReturnValue -ne 0) {
 $supId = [int]$cim.ProcessId
 
 $ready = $false
-for ($i = 0; $i -lt 48; $i++) {
+$supExited = $false
+for ($i = 0; $i -lt 60; $i++) {
   Start-Sleep -Milliseconds 250
-  if (Test-StudioHttp $Port) { $ready = $true; break }
+  $meta = Read-StudioJsonSafe $RuntimeFile
+  if ($null -ne $meta -and $meta.PSObject.Properties['instanceId'] -and $meta.instanceId -eq $newInstanceId -and $meta.PSObject.Properties['pid']) {
+    $candidatePid = [int]$meta.pid
+    if (Test-StudioHealth -TargetPort $Port -StudioDir $StudioDir -ExpectedPid $candidatePid -ExpectedInstanceId $newInstanceId) {
+      $ready = $true
+      break
+    }
+  }
+  if (-not (Get-Process -Id $supId -ErrorAction SilentlyContinue)) {
+    $supExited = $true
+    break
+  }
 }
 
 if (-not $ready) {
-  Write-Error "Studio failed to become ready on http://127.0.0.1:$Port within 12s. Check $ErrLogFile"
+  Set-Content -LiteralPath $StopFlag -Value (Get-Date).ToUniversalTime().ToString('o') -Encoding ascii
+  $meta = Read-StudioJsonSafe $RuntimeFile
+  if ($null -ne $meta -and $meta.PSObject.Properties['instanceId'] -and $meta.instanceId -eq $newInstanceId) {
+    if ($meta.PSObject.Properties['pid']) {
+      $cInfo = Get-StudioProcessInfo ([int]$meta.pid)
+      $cCreated = if ($meta.PSObject.Properties['processCreationDate']) { [string]$meta.processCreationDate } else { '' }
+      if (Test-IsOwnedStudioProcess -ProcInfo $cInfo -StudioDir $StudioDir -Port $Port -Role 'server' -ExpectedInstanceId $newInstanceId -ExpectedCreationDate $cCreated) {
+        Stop-Process -Id ([int]$meta.pid) -Force -ErrorAction SilentlyContinue
+      }
+    }
+  }
+  $sInfo = Get-StudioProcessInfo $supId
+  if (Test-IsOwnedStudioProcess -ProcInfo $sInfo -StudioDir $StudioDir -Port $Port -Role 'supervisor' -ExpectedInstanceId $newInstanceId) {
+    Stop-Process -Id $supId -Force -ErrorAction SilentlyContinue
+  }
+  Remove-Item -LiteralPath $RuntimeFile -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $StopFlag -Force -ErrorAction SilentlyContinue
+  Write-StudioJsonAtomic $StateFile ([ordered]@{
+    state = if ($supExited) { 'crashed' } else { 'startup_timeout' }
+    instanceId = $newInstanceId
+    port = $Port
+    studioDir = $StudioDir
+    dataDir = $DataDir
+    endedAt = (Get-Date).ToUniversalTime().ToString('o')
+    updatedAt = (Get-Date).ToUniversalTime().ToString('o')
+    lastError = if ($supExited) { 'Supervisor terminated prematurely before Studio became ready' } else { 'Studio failed to become ready within 15s' }
+  })
+  Write-Error "Studio failed to become ready on http://127.0.0.1:$Port. Check $ErrLogFile"
   exit 1
 }
 
-$nodePid = Get-ListeningPid $Port
-Write-Output "STARTED PID=$nodePid SUPERVISOR_PID=$supId URL=http://127.0.0.1:$Port"
+$nodePid = Get-StudioListeningPid $Port
+if ($Open) {
+  Start-Process -FilePath 'rundll32.exe' -ArgumentList @('url.dll,FileProtocolHandler', "http://127.0.0.1:$Port") -WindowStyle Hidden
+}
+Write-Output "STARTED PID=$nodePid SUPERVISOR_PID=$supId INSTANCE_ID=$newInstanceId URL=http://127.0.0.1:$Port"
 exit 0
