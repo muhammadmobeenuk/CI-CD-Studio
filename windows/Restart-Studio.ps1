@@ -1,6 +1,6 @@
 param(
   [int]$Port = 8787,
-  [string]$DataDir = (Join-Path $env:LOCALAPPDATA 'RepX-CI-Studio-v5')
+  [string]$DataDir = (Join-Path $env:LOCALAPPDATA 'RepX-CI-Studio-v17')
 )
 
 Set-StrictMode -Version Latest
