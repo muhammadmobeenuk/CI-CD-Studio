@@ -93,6 +93,11 @@
       "sha256": "089945f41be737e75b6a2887ba92ef789fbda0b347c1593f1ecd5e31e5ab1d46"
     },
     {
+      "path": "colab/discover.mjs",
+      "bytes": 4256,
+      "sha256": "3eb67efe11d8e97f72d781b622f917edecbab2d97192fc733d450403d2abcc7c"
+    },
+    {
       "path": "colab/export.mjs",
       "bytes": 3141,
       "sha256": "3ac89f3259cd2b9a503fb59ed4b6f156536ba1b04e078dab40ee37318d953b07"
@@ -560,7 +565,7 @@
     {
       "path": "local/server.mjs",
       "bytes": 4261,
-      "sha256": "7091ef610f0c8bbf28103e2aa92a926448e01590075c0edcdfd61c509d53539b"
+      "sha256": "17594cb2b08ed1b00209b45f03634ca208ba237d4b02c63e5635855b293e1ff5"
     },
     {
       "path": "local/shell.css",
@@ -680,7 +685,7 @@
     {
       "path": "START-HERE.md",
       "bytes": 14876,
-      "sha256": "bf6601855b41180b5c19745a5715d777108f7903876ca44c24d2941f929778ba"
+      "sha256": "a18371c8b975aed810885b679d3d1156b798e1c76a45045f8385d957ce9b17e3"
     },
     {
       "path": "Start-V13-Release-Check.cmd",
@@ -714,8 +719,8 @@
     },
     {
       "path": "studio.mjs",
-      "bytes": 5826,
-      "sha256": "19ba4429581ea3de27b6b407f4bf986b98a87e5a5c09c710f97568a8ad3de966"
+      "bytes": 6082,
+      "sha256": "a95cb24826c121ad7d1c4d3e1dc0d055cc4880ac55f0f5e8be41e6e1ef0a03cb"
     },
     {
       "path": "tests/acceptance.test.mjs",
@@ -886,6 +891,11 @@
       "path": "tests/colab-checkpoints.test.mjs",
       "bytes": 3226,
       "sha256": "7be6028f7782fe57f522b132725a3f6b090df3113df3394ac2a1be2cd20fc416"
+    },
+    {
+      "path": "tests/colab-discovery.test.mjs",
+      "bytes": 2661,
+      "sha256": "c78639227c75cd2d851e90480f1067474c036191238c3a99d0592c56a2bcb5db"
     },
     {
       "path": "tests/colab-local.test.mjs",
@@ -1089,8 +1099,8 @@
     },
     {
       "path": "tools/stage-release.mjs",
-      "bytes": 5987,
-      "sha256": "d3aa030e93c76b3020edd19aae11f2c68d873f8f0b24b0ffbf7ee0497e146b73"
+      "bytes": 6054,
+      "sha256": "4c2fba571b1dc00fea8dbfba295808ed8c686a476796e3e052074e30f95bca8b"
     },
     {
       "path": "tools/verify-release.mjs",
@@ -1261,6 +1271,11 @@
       "path": "V15-START-HERE.md",
       "bytes": 5998,
       "sha256": "4c90911088208fcfa8114fccb95ee0ab574618a38fe700c8f28b3253d90b3ee7"
+    },
+    {
+      "path": "V18.md",
+      "bytes": 1424,
+      "sha256": "05d8ef43325e364c63e7a0be62feaed3dfcf3bd157e4b14673b5b3d0f83ce8ad"
     },
     {
       "path": "V8.1-START-HERE.md",

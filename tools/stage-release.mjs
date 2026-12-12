@@ -32,6 +32,7 @@ export function isShippableRelativePath(relPath) {
   if (norm.startsWith('acceptance/reports/acceptance-') && norm.endsWith('.json')) return false;
   if (/\.(sqlite|sqlite-wal|sqlite-shm|sqlite-journal|zip|sha256|log)$/i.test(norm)) return false;
   if (/^\.env(?:\.|$)/i.test(parts.at(-1))) return false;
+  if (/^client_secret.*\.json$/i.test(parts.at(-1))) return false;
   if (parts.at(-1) === 'agent-bridge-token') return false;
   return true;
 }
