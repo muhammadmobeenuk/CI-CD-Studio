@@ -9,7 +9,7 @@ import {RELEASE_VERSION} from '../release-info.mjs';
 import {verifyRelease} from '../tools/verify-release.mjs';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 export function identity(){
- return {version:RELEASE_VERSION,expectedTests:249,digest:createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json',import.meta.url))).digest('hex')};
+ return {version:RELEASE_VERSION,expectedTests:250,digest:createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json',import.meta.url))).digest('hex')};
 }
 export function assets(){
  const html=read('index.html');
@@ -58,7 +58,11 @@ export function localServer({queue=snapshot,load=sample}={}){
  return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- await verifyRelease();
+ try{await verifyRelease()}catch(error){
+  console.error('Studio startup stopped:',error.code?'Missing or unreadable release file.':error.message);
+  console.error('Keep your files intact. Extract a fresh release into an empty folder or update your clean checkout.');
+  process.exit(1);
+ }
  const server=localServer();
  server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'Port 8795 is occupied. Close the earlier preview before starting V18.':'Could not start the local dashboard.');process.exitCode=1});
  server.listen(8795,'127.0.0.1',()=>{

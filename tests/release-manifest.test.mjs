@@ -5,3 +5,36 @@ test('manifest refuses traversal, case-folded duplicates and omitted core files'
 test('manifest refuses missing files',()=>fixture(async(root)=>{await rm(path.join(root,'app.js'));await assert.rejects(verifyRelease(root));}));
 
 test('strict release inventory rejects extra files, directories and links',()=>fixture(async(root)=>{const extra=path.join(root,'extra.js');await writeFile(extra,'unexpected');await assert.rejects(verifyRelease(root),/Unexpected release file/);await rm(extra);await mkdir(path.join(root,'extra'));await assert.rejects(verifyRelease(root),/Unexpected release directory/);await rm(path.join(root,'extra'),{recursive:true});if(process.platform!=='win32'){await symlink(path.join(root,'app.js'),extra);await assert.rejects(verifyRelease(root),/Unexpected release link/);}}));
+
+test('only checkout root permits a real dist-staging directory',()=>fixture(async(root,files,save)=>{
+ const {readFile}=await import('node:fs/promises');
+ const {pathToFileURL}=await import('node:url');
+ for(const name of ['tools/verify-release.mjs','release-info.mjs']){
+  const bytes=await readFile(new URL('../'+name,import.meta.url));
+  await writeFile(path.join(root,name),bytes);
+  const entry={path:name,bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')};
+  const index=files.findIndex(f=>f.path===name);
+  if(index<0)files.push(entry);else files[index]=entry;
+ }
+ await save();
+ const {verifyRelease:check}=await import(pathToFileURL(path.join(root,'tools/verify-release.mjs')).href);
+ const staging=path.join(root,'dist-staging');
+ await mkdir(staging);
+ await writeFile(path.join(staging,'previous.zip'),'preserve');
+ await assert.rejects(check(),/Unexpected release directory: dist-staging/);
+ await mkdir(path.join(root,'.git'));
+ await check();
+ assert.equal(await readFile(path.join(staging,'previous.zip'),'utf8'),'preserve');
+ await assert.rejects(verifyRelease(root),/Unexpected release directory/);
+ await mkdir(path.join(root,'local','dist-staging'));
+ await assert.rejects(check(),/Unexpected release directory: local\/dist-staging/);
+ await rm(path.join(root,'local','dist-staging'),{recursive:true});
+ await rm(staging,{recursive:true});
+ await writeFile(staging,'unexpected');
+ await assert.rejects(check(),/Unexpected release file: dist-staging/);
+ if(process.platform!=='win32'){
+  await rm(staging);
+  await symlink(path.join(root,'local'),staging);
+  await assert.rejects(check(),/Unexpected release link: dist-staging/);
+ }
+}));
