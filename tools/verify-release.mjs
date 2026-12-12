@@ -10,7 +10,7 @@ export async function verifyRelease(directory=root,{requiredFiles=[
  'app.js','index.html','server.mjs','start-ci-monitor.cmd',
  'tools/build-frontend.mjs','tools/stage-release.mjs','acceptance/check.mjs',
  'v15-start-here.md','release-info.mjs','redact.mjs','orchestration-store.mjs',
- 'state-machine.mjs','antigravity-adapter.mjs','validation-engine.mjs','antigravity/hook-relay.mjs','START-HERE.md','START.cmd','Verify-V17.cmd','local/server.mjs','local/main.js','local/shell.html','local/shell.css','local/readiness.mjs','scheduler/engine.mjs','studio.mjs','colab/RepX-Colab.ipynb','acceptance/workstation.mjs'
+ 'state-machine.mjs','antigravity-adapter.mjs','validation-engine.mjs','antigravity/hook-relay.mjs','START-HERE.md','START.cmd','Verify-V17.cmd','Verify-V18.cmd','colab/cloud.mjs','colab/discover.mjs','colab/report.mjs','local/server.mjs','local/main.js','local/shell.html','local/shell.css','local/readiness.mjs','scheduler/engine.mjs','studio.mjs','colab/RepX-Colab.ipynb','acceptance/workstation.mjs'
 ]}={}){
  const base=await realpath(directory),manifestPath=path.join(base,'RELEASE-MANIFEST.json');
  const info=await lstat(manifestPath);if(!info.isFile()||info.isSymbolicLink()||info.size>2*1024*1024)throw Error('Invalid release manifest file');

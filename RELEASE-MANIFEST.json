@@ -1,5 +1,5 @@
 {
-  "version": "17.0.0",
+  "version": "18.0.0-preview.2",
   "generatedFrom": "clean-staging",
   "files": [
     {
@@ -11,6 +11,11 @@
       "path": "acceptance/check-cache.py",
       "bytes": 3432,
       "sha256": "9f810c159ab335af26b15c80eaec8d522b51e2258444ae14afa59ba2d50c7729"
+    },
+    {
+      "path": "acceptance/check-direct.py",
+      "bytes": 2274,
+      "sha256": "d7d45b813b954058192c9ab72f9b327c417e2e7c99ab18ded3321fd0de8cbc8a"
     },
     {
       "path": "acceptance/check-notebook.py",
@@ -70,7 +75,7 @@
     {
       "path": "ANTIGRAVITY.md",
       "bytes": 3432,
-      "sha256": "4d274fcc9c07cc7e12a9449ccd8a4a106a0fda4b7e5b2fecd698f5cc145fb95e"
+      "sha256": "deb9a4837cb85e965e4b4bc9600c91fb59dec5c0cdbab55901a2c3e6e1f88446"
     },
     {
       "path": "app.js",
@@ -93,14 +98,19 @@
       "sha256": "089945f41be737e75b6a2887ba92ef789fbda0b347c1593f1ecd5e31e5ab1d46"
     },
     {
+      "path": "colab/cloud.mjs",
+      "bytes": 7755,
+      "sha256": "b97e5aadb7e624f821a438b5cfeca0a825ea92298720f631d913d50f3c028698"
+    },
+    {
       "path": "colab/discover.mjs",
-      "bytes": 4256,
-      "sha256": "3eb67efe11d8e97f72d781b622f917edecbab2d97192fc733d450403d2abcc7c"
+      "bytes": 4746,
+      "sha256": "74eec24dda249ebf657dea35564f0825803b6fd84e4c845091bc55735ad80425"
     },
     {
       "path": "colab/export.mjs",
-      "bytes": 3141,
-      "sha256": "3ac89f3259cd2b9a503fb59ed4b6f156536ba1b04e078dab40ee37318d953b07"
+      "bytes": 3204,
+      "sha256": "58e4a9f283b2f87858bc1da63b075bc0c8039e0742a1f2ce48bee81281fcd6cb"
     },
     {
       "path": "colab/preview.mjs",
@@ -544,8 +554,8 @@
     },
     {
       "path": "index.html",
-      "bytes": 215165,
-      "sha256": "ab36624bd306316416ece97b851f408d6f21e5a357c0896305af93c68646140f"
+      "bytes": 215861,
+      "sha256": "b0e84d9040b273f6a68f515cbdd70a1474e26057d6a065174121fd3d8e7a8c3e"
     },
     {
       "path": "infrastructure.mjs",
@@ -565,7 +575,7 @@
     {
       "path": "local/server.mjs",
       "bytes": 4261,
-      "sha256": "17594cb2b08ed1b00209b45f03634ca208ba237d4b02c63e5635855b293e1ff5"
+      "sha256": "7354607976bd841722217802ebdf822453a160f7d45ef340d9cbe4812efd5388"
     },
     {
       "path": "local/shell.css",
@@ -575,7 +585,7 @@
     {
       "path": "local/shell.html",
       "bytes": 2243,
-      "sha256": "c9cf928c50ab42cec9994e941a0d2cc17711456fa14fcf5f2eb9667abd0c8b93"
+      "sha256": "02dde2c9516addc0970201cadf8f1101c5e5c8761958a2a02c0f83477f89b820"
     },
     {
       "path": "maintenance.mjs",
@@ -599,8 +609,8 @@
     },
     {
       "path": "README.md",
-      "bytes": 856,
-      "sha256": "2124b3ff3e184ded7377dcd429a82ad0b6fb141c5d6debfaa6a280c26206b692"
+      "bytes": 932,
+      "sha256": "01690bb5076adfaecf99549ec2461713d2f4ca8e39085e10cd09793fcda016c1"
     },
     {
       "path": "redact.mjs",
@@ -614,8 +624,8 @@
     },
     {
       "path": "release-info.mjs",
-      "bytes": 155,
-      "sha256": "fb80d08822533c800ec05aa32dcf4cd4c172cf9f0e667002bd8932a8814d4a1b"
+      "bytes": 165,
+      "sha256": "b99c168fc7c05b358d895a62327b12dd1fe0e438e913991ddf4a59d6d3b75066"
     },
     {
       "path": "retry-policy.mjs",
@@ -684,8 +694,8 @@
     },
     {
       "path": "START-HERE.md",
-      "bytes": 14876,
-      "sha256": "a18371c8b975aed810885b679d3d1156b798e1c76a45045f8385d957ce9b17e3"
+      "bytes": 14796,
+      "sha256": "357741438f9851059f30dc66e0536906b520fb111dc40d92bfb726215d766a58"
     },
     {
       "path": "Start-V13-Release-Check.cmd",
@@ -719,8 +729,8 @@
     },
     {
       "path": "studio.mjs",
-      "bytes": 6082,
-      "sha256": "a95cb24826c121ad7d1c4d3e1dc0d055cc4880ac55f0f5e8be41e6e1ef0a03cb"
+      "bytes": 6397,
+      "sha256": "aea154d50e6fb54ce056c8e542f39462950bce0f509524a011e2c536959e1e37"
     },
     {
       "path": "tests/acceptance.test.mjs",
@@ -888,6 +898,11 @@
       "sha256": "a8f0feb42103cc274d07201b15209db87312f4accf9c5ae6f12e90a85f0e1875"
     },
     {
+      "path": "tests/cloud-run.test.mjs",
+      "bytes": 3807,
+      "sha256": "3cc9234e01ae6c95b744df2b6460320308bad0ad85988cdaf094bb0987817ca1"
+    },
+    {
       "path": "tests/colab-checkpoints.test.mjs",
       "bytes": 3226,
       "sha256": "7be6028f7782fe57f522b132725a3f6b090df3113df3394ac2a1be2cd20fc416"
@@ -999,8 +1014,8 @@
     },
     {
       "path": "tests/release-manifest.test.mjs",
-      "bytes": 2940,
-      "sha256": "68c791b2820af9247e69890bc153f4a0ca27bf7598a006fef17dd0fb959c7754"
+      "bytes": 3015,
+      "sha256": "d375ef3ab8360a0925bf445b6362fc77a67d33f598d2898ffc5e5708d087a8fe"
     },
     {
       "path": "tests/retry.test.mjs",
@@ -1104,8 +1119,8 @@
     },
     {
       "path": "tools/verify-release.mjs",
-      "bytes": 3870,
-      "sha256": "8ee4887303102bc1d26de00a60fdbbd0e4b1a3f0e58d60bb07a3767542d0ce41"
+      "bytes": 3945,
+      "sha256": "990d0695bfcf55158994bca53b0f572ce9f7ca15a584a3bcbfbd94dcf5a5f497"
     },
     {
       "path": "V10-START-HERE.md",
@@ -1274,8 +1289,8 @@
     },
     {
       "path": "V18.md",
-      "bytes": 1424,
-      "sha256": "05d8ef43325e364c63e7a0be62feaed3dfcf3bd157e4b14673b5b3d0f83ce8ad"
+      "bytes": 4419,
+      "sha256": "426a61ee03a83f3be02e77f3c5e1c325266302d7f11cffd4a26b682d4c001f57"
     },
     {
       "path": "V8.1-START-HERE.md",
@@ -1294,6 +1309,11 @@
     },
     {
       "path": "Verify-V17.cmd",
+      "bytes": 335,
+      "sha256": "11d36dcc20bc6cee41c359bd1f06a46c6de18a244a526f8007836cdee963cb3c"
+    },
+    {
+      "path": "Verify-V18.cmd",
       "bytes": 335,
       "sha256": "11d36dcc20bc6cee41c359bd1f06a46c6de18a244a526f8007836cdee963cb3c"
     },

@@ -26,6 +26,11 @@ function targets(job,workers){
  return [...vitest,'related','--run','--maxWorkers='+workers,...files];
 }
 async function main(){
+ if(["colab-plan","colab-run"].includes(command)){
+  const {cloudCommand,CloudError}=await import("./colab/cloud.mjs");
+  try{return await cloudCommand(args)}
+  catch(e){if(e instanceof CloudError)throw e;throw Error("Plan or execution stopped. Check V18.md and the runtime before retrying. No pass recorded.")}
+ }
  if(command==="colab-status"){try{const {inspectColab}=await import("./colab/discover.mjs");out({runtimes:await inspectColab(mode)})}catch{throw Error("Colab inspection failed. Check the external Desktop JSON, API access and sign-in. See V18.md.")}return}
  if(command==='status')return out({...snapshot(),resource:await sample()});
  if(!['run','queue','wait','next','cancel','recover'].includes(command))throw Error('Use status, queue|run|wait quick|suite|impact [base SHA], next, cancel ID or recover ID');

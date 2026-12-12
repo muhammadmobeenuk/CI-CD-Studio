@@ -1,11 +1,12 @@
-# RepX CI-CD Studio V17
+# RepX CI-CD Studio V18
 
+See **V18.md** for the optional direct Colab preview, its limits and setup.
 Open START-HERE.md for installation and verification. This full package includes the lightweight local workspace, GitHub monitor, scheduler, Colab notebook and tests. No previous release is required.
 
 | File | Purpose |
 | --- | --- |
 | START.cmd | Local dashboard, queue, Colab planning and report review |
-| Verify-V17.cmd | Windows release checks and offline reports |
+| Verify-V18.cmd | Windows release checks and offline reports |
 | ANTIGRAVITY.md | Agent commands, exit codes and limits |
 | Export-RepX.cmd | Prepare a local archive for manual review |
 | Check-RepX.cmd | Compare a downloaded report to local HEAD |

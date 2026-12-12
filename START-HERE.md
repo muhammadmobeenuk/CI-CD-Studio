@@ -1,17 +1,17 @@
-# Studio V17.0.0 release candidate • RepX AI and Google Colab
-Built from CI-CD-Studio main at 611bdb8788132d1143a0c9081e47ff0bb0f503a3. This is the full Studio release file set with manual Colab verification. Existing launcher modes remain available. The previous standalone pilot is unnecessary.
+# Studio V18.0.0-preview.2 • RepX AI and Google Colab
+For opt-in direct execution read V18.md. This preview shares monitor data with V17. Close V17 before launching it. Your existing manual notebook remains available.
 
 ## Start on Windows
 
-1. Extract into a fresh folder such as D:\WorkStation\CI-CD-Studio-V17. Keep V16 intact. Close its preview before reusing port 8795. Use Node.js 24 and Git for Windows.
+1. Extract into a fresh folder such as D:\WorkStation\CI-CD-Studio-V18. Keep V16 intact. Close its preview before reusing port 8795. Use Node.js 24 and Git for Windows.
 2. Double-click START.cmd. Studio checks the packaged files and opens http://127.0.0.1:8795 in your browser. The local dashboard samples CPU and memory and reads the local queue. It makes no GitHub requests, sends no files and starts no jobs. Keep the window open. Stop with Ctrl+C.
-3. Run Verify-V17.cmd as a standard Windows user with Edge or Chrome available. Leave ports 18793 and 18794 free during the checks. In Workstation, open the generated summary.json. A summary from another build is rejected. The report binds to a manifest digest, not a digital signature. Treat it as a local diagnostic.
+3. Run Verify-V18.cmd as a standard Windows user with Edge or Chrome available. Leave ports 18793 and 18794 free during the checks. In Workstation, open the generated summary.json. A summary from another build is rejected. The report binds to a manifest digest, not a digital signature. Treat it as a local diagnostic.
 4. In Queue, copy a command to PowerShell in a trusted clean checkout. Change the suggested Studio folder when applicable. Run only code you trust. Child scripts have your normal account permissions and may use the network.
 5. In Colab, select a reviewed export receipt and enter current balance, rate and time before copying a plan. Open Colab only if you intend to share the reviewed archive with Google. Local mode works without Google or GitHub credentials.
 
 ## Full Studio and rollback
 
-Start-CI-Monitor.cmd starts the full dashboard on port 8787 with GitHub CLI access. The Orchestration workspace includes the queue and Colab panels. Other launcher modes can perform real actions. Use them only when needed. Avoid running another monitor on the same port. No startup task or deployment is enabled automatically. The standard V17 monitor uses %LOCALAPPDATA%\RepX-CI-Studio-v17 for history and local-delivery. Legacy history and staged artifacts are not copied. Optional Windows startup uses the distinct RepX-DevOps-Studio-V17 task name. Keep the prior installation and backups. Stop V17 before switching back. Do not run older schedulers concurrently. The local queue remains shared with V16 to preserve pending work and the one-job limit.
+Start-CI-Monitor.cmd starts the full dashboard on port 8787 with GitHub CLI access. The Orchestration workspace includes the queue and Colab panels. Other launcher modes can perform real actions. Use them only when needed. Avoid running another monitor on the same port. No startup task or deployment is enabled automatically. The V18 preview monitor uses %LOCALAPPDATA%\RepX-CI-Studio-v17 for history and local-delivery. Legacy history and staged artifacts are not copied. Optional Windows startup uses the distinct RepX-DevOps-Studio-V17 task name. Keep the prior installation and backups. Stop V17 before switching back. Do not run older schedulers concurrently. The local queue remains shared with V16 to preserve pending work and the one-job limit.
 
 ## How local execution works
 
@@ -68,12 +68,12 @@ To test the notebook control flow without Google access, run python acceptance/c
 
 From a clean RepX AI worktree, use the actual file paths in this example.
 
-    node "D:\WorkStation\CI-CD-Studio-V17\colab\check.mjs" "C:\path\to\receipt.json" "C:\path\to\repx-report.json"
+    node "D:\WorkStation\CI-CD-Studio-V18\colab\check.mjs" "C:\path\to\receipt.json" "C:\path\to\repx-report.json"
 
 Or use Check-RepX.cmd with the two quoted file paths for the default checkout. Keep source.zip next to its receipt and the report outside the checkout. Exit 0 requires matching local HEAD and archive bytes, four successful commands and a nonempty all-passing Vitest count. Exit 1 means failed or partial. Exit 2 means invalid input or checkout mismatch. Read the JSON from stdout for 0 or 1 and stderr for 2. Do not auto-merge, push or repeat a cloud run. The remote branch may have advanced. The local receipt and report are unsigned. The check assumes the local export folder is trustworthy.
 
 ## Review verification results
-Run Verify-V17.cmd in the extracted folder. Each run creates a new directory under %USERPROFILE%\Studio-Colab\verification. Open report.html locally. The matching summary.json contains version, platform, Node version, timings, counts and stage status. Neither file includes your source code, checkout paths or test logs. Keep any .local.log files private. Exit code 0 means all workstation checks passed, 1 means a failure and 2 means incomplete. Windows-only checks are not counted as successful on Linux. A pass is local evidence only.
+Run Verify-V18.cmd in the extracted folder. Each run creates a new directory under %USERPROFILE%\Studio-Colab\verification. Open report.html locally. The matching summary.json contains version, platform, Node version, timings, counts and stage status. Neither file includes your source code, checkout paths or test logs. Keep any .local.log files private. Exit code 0 means all workstation checks passed, 1 means a failure and 2 means incomplete. Windows-only checks are not counted as successful on Linux. A pass is local evidence only.
 
 ## Compare checks
 The fourth successful measured run gets a comparison against the previous three successful measurements with matching worktree, commit, mode, base SHA and worker count. The dashboard shows wall time change as a percentage, and CPU and peak RAM changes in percentage points. Each metric uses its own median. Positive means higher. Host load, dependency caches, thermal conditions and Node version can change independently of Studio. Comparisons do not prove causation.
@@ -85,4 +85,4 @@ The CLI host field contains elapsed milliseconds, CPU percentages mean and peak,
 
 ## Validation
 
-The Windows launcher expects 244 tests and checks both dashboards at 390 and 1440 CSS pixels using local fixtures. A missing browser, omitted tests or failure prevents a pass. A Linux run cannot confirm Windows acceptance. The optional Colab simulations live in acceptance. Results from simulated projects do not establish a successful live RepX AI run or measured laptop savings. Historical release notes under docs/history describe earlier builds and may name obsolete launchers or paths.
+The Windows launcher expects 249 tests and checks both dashboards at 390 and 1440 CSS pixels using local fixtures. A missing browser, omitted tests or failure prevents a pass. A Linux run cannot confirm Windows acceptance. The optional Colab simulations live in acceptance. Results from simulated projects do not establish a successful live RepX AI run or measured laptop savings. Historical release notes under docs/history describe earlier builds and may name obsolete launchers or paths.
