@@ -12,6 +12,26 @@ const foregroundPoll=(fn,delay)=>{
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)fn()});
 };
 const changeView=()=>{};
+if(by('autoPanel')?.tagName==='SECTION'){
+ const update=async()=>{
+  try{
+   const s=await get('/api/automation'),r=s.latest;
+   by('autoTitle').textContent=s.active?'Verification in progress':s.pending?'Check runtime cleanup':s.enabled?'Waiting for a new clean commit':'Connect Antigravity';
+   by('autoMode').textContent=s.push==='off'?'Report only':'Feature push enabled';
+   by('autoAccount').textContent=s.connection?'Authorized '+new Date(s.connection.checked).toLocaleDateString():'Setup required';
+   by('autoBudget').textContent=s.daily?s.reserved.toFixed(3)+' / '+s.daily:'No allowance set';
+   by('autoSha').textContent=r?.sha?.slice(0,12)||'No runs';
+   by('autoResult').textContent=r?.state==='RUNNING'&&!s.active?'Interrupted':r?.state||'—';
+   by('autoResult').className=r?.state==='PASS'?'pass':'';
+   by('autoHelp').textContent=!s.enabled?'Open RepX Studio → Connect from Start. Only committed code is eligible.':
+    s.active?r?.phase||'Checking commit':s.pending?'Inspect '+s.pending.runtime+' in Colab before resetting.':
+    r?r.status+' · '+r.delivery:'Open a new Antigravity conversation or use Check now. Budget reservations are estimates.';
+   by('autoDetails').hidden=!r;
+   by('autoReport').textContent=r?JSON.stringify(r,null,2):'';
+  }catch{by('autoTitle').textContent='Automation status unavailable'}
+ };
+ update();foregroundPoll(update,5000);
+}
 function navigate(){
  const key=location.hash==='#checks'?'checks':location.hash==='#colab'?'colab':'queue';
  currentView=key==='queue'?'orchestration':key;

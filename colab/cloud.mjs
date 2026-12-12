@@ -50,8 +50,14 @@ finally:
 `;
  return `import subprocess, tempfile, sys, pathlib
 with tempfile.TemporaryDirectory() as job:
-    subprocess.run([sys.executable,'-c',${JSON.stringify(script)}],cwd=job,check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-    print(pathlib.Path(job,'result.json').read_text())`;
+    import json
+    with tempfile.TemporaryFile() as log:
+        subprocess.run([sys.executable,'-c',${JSON.stringify(script)}],cwd=job,check=True,stdout=log,stderr=subprocess.STDOUT)
+        evidence=json.loads(pathlib.Path(job,'result.json').read_text())
+        if evidence.get('state')!='finished' and not evidence.get('diagnostics'):
+            log.seek(max(0,log.tell()-1200))
+            evidence['diagnostics']=[dict(file='',test=evidence['steps'][-1]['name'],message=log.read().decode(errors='replace')[-480:])]
+        print(json.dumps(evidence))`;
 }
 async function http(send,url,options,ms=30000){
  const r=await send(url,{...options,redirect:'error',signal:AbortSignal.timeout(ms)});
@@ -67,7 +73,7 @@ export async function rpc(send,token,name,args,timeout){
  const frames=raw.trim().startsWith('{')?[raw]:raw.split(/\r?\n/).filter(x=>x.startsWith('data:')).map(x=>x.slice(5));
  const msg=frames.map(x=>JSON.parse(x)).find(x=>x.id===id);
  check(msg?.result&&!msg.error&&!msg.result.isError,'MCP request failed');
- if(name==='delete_session')return;
+ if(['delete_session','delete_runtime'].includes(name))return;
  return msg.result.structuredContent??JSON.parse(msg.result.content[0].text);
 }
 export async function runJob(job,id,token,send=fetch,warn=console.error){
@@ -88,12 +94,14 @@ export async function runJob(job,id,token,send=fetch,warn=console.error){
  const path=url.href.replace(/\/$/,'')+'/api/contents/content/'+filename;
  const headers={'X-Colab-Runtime-Proxy-Token':c.token,'Content-Type':'application/json'};
  let started=false;
+ const uploadDeadline=Date.now()+240000;
  try{
   const size=8*1024**2;
   for(let pos=0;pos<bytes.length;pos+=size){
+   check(Date.now()<uploadDeadline,'Upload time limit reached');
    const chunk=bytes.length<=size?undefined:pos+size>=bytes.length?-1:pos/size+1;
    await http(send,path,{method:'PUT',headers,body:JSON.stringify({type:'file',format:'base64',chunk,
-    content:bytes.subarray(pos,pos+size).toString('base64')})},120000);
+    content:bytes.subarray(pos,pos+size).toString('base64')})},Math.max(1,Math.min(120000,uploadDeadline-Date.now())));
   }
   const code=program(plan,filename);
   started=true;

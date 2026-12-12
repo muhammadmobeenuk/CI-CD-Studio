@@ -1,5 +1,9 @@
-# Studio V18.0.0-preview.2 • RepX AI and Google Colab
+# Studio V18.0.0-preview.3 • RepX AI and Google Colab
 For opt-in direct execution read V18.md. This preview shares monitor data with V17. Close V17 before launching it. Your existing manual notebook remains available.
+
+## Install Windows automation
+
+Use INSTALL.cmd in the extracted folder. Read AUTOMATION.md for Google consent, clean commits, spending limits, and the report-only Antigravity hook. For the portable dashboard alone, use the steps below.
 
 ## Start on Windows
 
@@ -85,4 +89,4 @@ The CLI host field contains elapsed milliseconds, CPU percentages mean and peak,
 
 ## Validation
 
-The Windows launcher expects 249 tests and checks both dashboards at 390 and 1440 CSS pixels using local fixtures. A missing browser, omitted tests or failure prevents a pass. A Linux run cannot confirm Windows acceptance. The optional Colab simulations live in acceptance. Results from simulated projects do not establish a successful live RepX AI run or measured laptop savings. Historical release notes under docs/history describe earlier builds and may name obsolete launchers or paths.
+The Windows launcher expects 261 tests and checks both dashboards at 390 and 1440 CSS pixels using local fixtures. A missing browser, omitted tests or failure prevents a pass. A Linux run cannot confirm Windows acceptance. The optional Colab simulations live in acceptance. Results from simulated projects do not establish a successful live RepX AI run or measured laptop savings. Historical release notes under docs/history describe earlier builds and may name obsolete launchers or paths.

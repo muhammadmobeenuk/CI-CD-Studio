@@ -10,7 +10,7 @@ export async function verifyRelease(directory=root,{requiredFiles=[
  'app.js','index.html','server.mjs','start-ci-monitor.cmd',
  'tools/build-frontend.mjs','tools/stage-release.mjs','acceptance/check.mjs',
  'v15-start-here.md','release-info.mjs','redact.mjs','orchestration-store.mjs',
- 'state-machine.mjs','antigravity-adapter.mjs','validation-engine.mjs','antigravity/hook-relay.mjs','START-HERE.md','START.cmd','Verify-V17.cmd','Verify-V18.cmd','colab/cloud.mjs','colab/discover.mjs','colab/report.mjs','local/server.mjs','local/main.js','local/shell.html','local/shell.css','local/readiness.mjs','scheduler/engine.mjs','studio.mjs','colab/RepX-Colab.ipynb','acceptance/workstation.mjs'
+ 'state-machine.mjs','antigravity-adapter.mjs','validation-engine.mjs','antigravity/hook-relay.mjs','START-HERE.md','START.cmd','Verify-V17.cmd','Verify-V18.cmd','INSTALL.cmd','Studio.cmd','autopilot/engine.mjs','autopilot/cli.mjs','autopilot/account.mjs','autopilot/source.mjs','autopilot/install.mjs','autopilot/shell.ps1','colab/cloud.mjs','colab/discover.mjs','colab/report.mjs','local/server.mjs','local/main.js','local/shell.html','local/shell.css','local/readiness.mjs','scheduler/engine.mjs','studio.mjs','colab/RepX-Colab.ipynb','acceptance/workstation.mjs'
 ]}={}){
  const base=await realpath(directory),manifestPath=path.join(base,'RELEASE-MANIFEST.json');
  const info=await lstat(manifestPath);if(!info.isFile()||info.isSymbolicLink()||info.size>2*1024*1024)throw Error('Invalid release manifest file');
@@ -25,7 +25,28 @@ export async function verifyRelease(directory=root,{requiredFiles=[
   const stat=await lstat(target);if(stat.size!==entry.bytes||digest(await readFile(target))!==entry.sha256)throw Error(`Release integrity mismatch: ${name}`);
  }
  for(const required of requiredFiles)if(!seen.has(required.toLowerCase()))throw Error(`Required release file absent: ${required}`);
- async function inventory(dir,prefix=''){for(const item of await readdir(dir,{withFileTypes:true})){const name=prefix+item.name;if(name==='RELEASE-MANIFEST.json')continue;if(base===root&&['.git','.github','.gitignore','.gitattributes'].includes(name)&&!item.isSymbolicLink())continue;if(item.isSymbolicLink())throw Error(`Unexpected release link: ${name}`);if(item.isDirectory()){if(!directories.has(name))throw Error(`Unexpected release directory: ${name}`);await inventory(path.join(dir,item.name),name+'/');}else if(!item.isFile()||!exact.has(name))throw Error(`Unexpected release file: ${name}`);}}
+ // Packaging writes dist-staging beside the sources. Only allow that exact
+ // directory in this verifier's own Git checkout, never in a staged target.
+ const repoMetadata=new Set(['.git','.github','.gitignore','.gitattributes']);
+ const ownRoot=base===await realpath(root);
+ const git=ownRoot?await lstat(path.join(base,'.git')).catch(e=>{
+  if(e.code!=='ENOENT')throw e;
+  return null;
+ }):null;
+ const checkout=git?.isDirectory()||git?.isFile();
+ async function inventory(dir,prefix=''){
+  for(const item of await readdir(dir,{withFileTypes:true})){
+   const name=prefix+item.name;
+   if(name==='RELEASE-MANIFEST.json')continue;
+   if(item.isSymbolicLink())throw Error(`Unexpected release link: ${name}`);
+   if(ownRoot&&repoMetadata.has(name))continue;
+   if(checkout&&name==='dist-staging'&&item.isDirectory())continue;
+   if(item.isDirectory()){
+    if(!directories.has(name))throw Error(`Unexpected release directory: ${name}`);
+    await inventory(path.join(dir,item.name),name+'/');
+   }else if(!item.isFile()||!exact.has(name))throw Error(`Unexpected release file: ${name}`);
+  }
+ }
  await inventory(base);
  return {version:m.version,files:m.files.length};
 }

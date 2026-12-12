@@ -8,12 +8,12 @@ import {relative,isAbsolute,sep} from 'node:path';
 const scope='https://www.googleapis.com/auth/colaboratory.readonly';
 const random=()=>randomBytes(32).toString('base64url');
 const safe=value=>typeof value==='string'&&/^[A-Za-z0-9_.-]{1,128}$/.test(value);
-export function authorize(clientId,redirect,state,verifier,requested=scope){
+export function authorize(clientId,redirect,state,verifier,requested=scope,offline=false){
  if(!safe(clientId)||!clientId.endsWith('.apps.googleusercontent.com'))throw Error('Invalid desktop client');
  const params=new URLSearchParams({client_id:clientId,redirect_uri:redirect,state,
   code_challenge:createHash('sha256').update(verifier).digest('base64url'),
-  code_challenge_method:'S256',response_type:'code',access_type:'online',
-  scope:requested,prompt:'select_account'});
+  code_challenge_method:'S256',response_type:'code',access_type:offline?'offline':'online',
+  scope:requested,prompt:offline?'consent select_account':'select_account'});
  return 'https://accounts.google.com/o/oauth2/v2/auth?'+params;
 }
 export function callback(req,host,state){
@@ -30,11 +30,15 @@ async function request(send,url,options){
  if(!r.ok)throw Error('Google request failed (HTTP '+r.status+')');
  return r.json();
 }
-async function exchange(client,redirect,verifier,code,send,requested){
+async function exchange(client,redirect,verifier,code,send,requested,offline=false){
  const result=await request(send,'https://oauth2.googleapis.com/token',{method:'POST',
   body:new URLSearchParams({client_id:client.client_id,client_secret:client.client_secret,
    code,redirect_uri:redirect,code_verifier:verifier,grant_type:'authorization_code'})});
  if(!result.access_token||result.token_type!=='Bearer'||result.scope!==requested)throw Error('Unexpected grant');
+ if(offline){
+  if(!result.refresh_token)throw Error('No renewable Google grant');
+  return {access_token:result.access_token,credentials:{client_id:client.client_id,client_secret:client.client_secret,refresh_token:result.refresh_token}};
+ }
  return result.access_token;
 }
 export async function discover(client,redirect,verifier,code,send=fetch){
@@ -52,7 +56,11 @@ export const withColabExecution=(file,run)=>{
  const full='https://www.googleapis.com/auth/colaboratory';
  return login(file,full,async (...args)=>run(await exchange(...args,fetch,full)));
 };
-async function login(file,requested,finish){
+export function offlineGrant(file){
+ const full='https://www.googleapis.com/auth/colaboratory';
+ return login(file,full,(...args)=>exchange(...args,fetch,full,true),true);
+}
+async function login(file,requested,finish,offline=false){
  if(!file)throw Error('Provide a Desktop OAuth client JSON outside Studio');
  const path=await realpath(file);
  const rel=relative(await realpath(fileURLToPath(new URL('../',import.meta.url))),path);
@@ -65,7 +73,7 @@ async function login(file,requested,finish){
  await once(server,'listening');
  try{
   const host='127.0.0.1:'+server.address().port,redirect='http://'+host+'/';
-  const url=authorize(client.client_id,redirect,state,verifier,requested);
+  const url=authorize(client.client_id,redirect,state,verifier,requested,offline);
   const grant=await new Promise((resolve,reject)=>{
    const timer=setTimeout(()=>reject(Error('Sign-in expired')),180000);
    server.on('request',(req,res)=>{

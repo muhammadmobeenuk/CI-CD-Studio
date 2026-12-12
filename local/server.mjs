@@ -1,3 +1,4 @@
+import {status as automationStatus} from '../autopilot/engine.mjs';
 import {createServer} from 'node:http';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -9,10 +10,11 @@ import {RELEASE_VERSION} from '../release-info.mjs';
 import {verifyRelease} from '../tools/verify-release.mjs';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 export function identity(){
- return {version:RELEASE_VERSION,expectedTests:249,digest:createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json',import.meta.url))).digest('hex')};
+ return {version:RELEASE_VERSION,expectedTests:261,digest:createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json',import.meta.url))).digest('hex')};
 }
 export function assets(){
- const html=read('index.html');
+ const location=resolve(fileURLToPath(new URL('..',import.meta.url))).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
+ const html=read('index.html').replace('value="STUDIO_INSTALL_PATH"',()=>'value="'+location+'"');
  const panels=['<section class="card sched" id="sched">','<section class="card" id="cloudPilot">'].map(marker=>{
   const a=html.indexOf(marker),b=html.indexOf('</section>',a);
   if(a<0||b<a)throw Error('Missing orchestration panel');
@@ -47,6 +49,9 @@ export function localServer({queue=snapshot,load=sample}={}){
    res.writeHead(200,{'Content-Type':asset[0]});return res.end(asset[1]);
   }
   if(req.headers['x-repx-monitor']!=='1')return send(403,{error:'Monitor header required'});
+  if(req.url==='/api/automation'){
+   try{return send(200,automationStatus())}catch{return send(503,{error:'Automation state unavailable'})}
+  }
   if(req.url==='/api/package')return send(200,pkg);
   if(req.url==='/api/local-queue'){
    try{const resource=await load();return send(200,{...queue(),resource})}
@@ -58,7 +63,11 @@ export function localServer({queue=snapshot,load=sample}={}){
  return server;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- await verifyRelease();
+ try{await verifyRelease()}catch(error){
+  console.error('Studio startup stopped:',error.code?'Missing or unreadable release file.':error.message);
+  console.error('Keep your files intact. Extract a fresh release into an empty folder or update your clean checkout.');
+  process.exit(1);
+ }
  const server=localServer();
  server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'Port 8795 is occupied. Close the earlier preview before starting V18.':'Could not start the local dashboard.');process.exitCode=1});
  server.listen(8795,'127.0.0.1',()=>{

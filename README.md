@@ -1,5 +1,7 @@
 # RepX CI-CD Studio V18
 
+For Windows installation and automatic verification start with **AUTOMATION.md** and **INSTALL.cmd**.
+
 See **V18.md** for the optional direct Colab preview, its limits and setup.
 Open START-HERE.md for installation and verification. This full package includes the lightweight local workspace, GitHub monitor, scheduler, Colab notebook and tests. No previous release is required.
 

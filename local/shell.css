@@ -31,3 +31,13 @@ p,footer{color:var(--muted);font-size:14px;max-width:75ch}footer{padding:20px 0}
 .checks b{display:block;color:var(--amber)}.checks .passed{color:var(--green)}.checks .failed{color:var(--red)}
 .skip{position:absolute;left:-200vw}.skip:focus{left:10px;top:10px;background:var(--panel);padding:12px;color:white}
 @media(max-width:540px){.top{min-height:58px}.brand{gap:7px;font-size:16px}.intro{margin:22px 0 5px;gap:0}.intro p,nav a{font-size:13px}nav{gap:14px}nav a{gap:5px}.card{padding:14px}.local{font-size:11px}.brand small{display:none}footer{font-size:12px}}
+
+.auto{margin:0 0 22px;background:linear-gradient(115deg,#102632,#0e1825 68%);border:1px solid #285061;border-radius:16px;padding:clamp(16px,3vw,25px)}
+.autoHead{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.autoGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:14px;padding:16px 0;margin-top:12px;border-block:1px solid var(--line)}
+.autoGrid small,.autoGrid strong{display:block;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.autoGrid small,.auto p{color:var(--muted);font-size:13px}
+.autoGrid strong{font-size:16px;margin-top:5px}
+.auto p{margin:14px 0 0;overflow-wrap:anywhere}
+.auto summary,.auto .pass{color:var(--green)}.auto summary{cursor:pointer;margin-top:12px}
+.auto pre{max-height:340px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#09111b;border-radius:8px;padding:14px;font-size:13px}
