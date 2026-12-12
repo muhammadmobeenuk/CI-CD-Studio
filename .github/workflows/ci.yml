@@ -1,0 +1,89 @@
+name: CI-CD Studio Verification
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-quality-gates:
+    name: Linux Quality, Security & Browser Gates
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Verify frontend bundle parity
+        run: node tools/build-frontend.mjs --check
+
+      - name: Run full Node unit, security & pre-merge regression suites (serial)
+        run: |
+          node --input-type=module -e "import { readdirSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; const files = readdirSync('tests').filter(f => f.endsWith('.test.mjs') && f !== 'studio-lifecycle.test.mjs').sort().map(f => 'tests/' + f); execFileSync(process.execPath, ['--test', '--test-concurrency=1', ...files], { stdio: 'inherit' });"
+
+      - name: Run full Node test suites (parallel)
+        run: |
+          node --input-type=module -e "import { readdirSync } from 'node:fs'; import { execFileSync } from 'node:child_process'; const files = readdirSync('tests').filter(f => f.endsWith('.test.mjs') && f !== 'studio-lifecycle.test.mjs').sort().map(f => 'tests/' + f); execFileSync(process.execPath, ['--test', ...files], { stdio: 'inherit' });"
+
+      - name: Verify clean release staging & manifest integrity
+        run: |
+          node tools/stage-release.mjs --zip=dist-staging/RepX-CI-Studio-linux.zip
+          mkdir -p /tmp/repx-verify-stage
+          unzip -q dist-staging/RepX-CI-Studio-linux.zip -d /tmp/repx-verify-stage
+          node tools/verify-release.mjs --dir=/tmp/repx-verify-stage
+
+      - name: Setup Python & Playwright for inherited browser regression suites
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Run all 31 inherited Python Playwright browser suites
+        run: |
+          python -m venv /tmp/pw-venv
+          /tmp/pw-venv/bin/pip install --no-cache-dir playwright
+          /tmp/pw-venv/bin/playwright install --with-deps chromium
+          /tmp/pw-venv/bin/python tools/run-browser-suites.py
+
+  windows-lifecycle-gates:
+    name: Windows Lifecycle & Clean Packaging Gates
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Verify frontend bundle parity
+        run: node tools/build-frontend.mjs --check
+
+      - name: Run Windows PowerShell lifecycle & remediation tests
+        shell: pwsh
+        run: |
+          node --test --test-concurrency=1 tests/studio-lifecycle.test.mjs tests/v15-gold-certification.test.mjs tests/v15-premerge-remediation.test.mjs tests/v15-approval-and-security.test.mjs tests/v15-validation-engine.test.mjs tests/v15-antigravity-adapter.test.mjs tests/v15-state-machine.test.mjs tests/v15-release-staging.test.mjs
+
+      - name: Stage & verify Windows clean release ZIP
+        shell: pwsh
+        run: |
+          node tools/stage-release.mjs --zip=dist-staging/RepX-CI-Studio-win.zip
+          $dest = Join-Path $env:TEMP 'repx-verify-win'
+          if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+          Expand-Archive -Path 'dist-staging/RepX-CI-Studio-win.zip' -DestinationPath $dest -Force
+          node tools/verify-release.mjs --dir="$dest"

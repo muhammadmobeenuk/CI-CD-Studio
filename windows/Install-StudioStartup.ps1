@@ -1,5 +1,5 @@
 param(
-  [string]$TaskName = 'RepX-DevOps-Studio-V14',
+  [string]$TaskName = 'RepX-DevOps-Studio-V15',
   [int]$Port = 8787,
   [switch]$WhatIf
 )
@@ -7,11 +7,17 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot 'Studio-Common.ps1')
+
 $principalCheck = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
 if ($principalCheck.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
   Write-Error 'Refusing to register Studio startup task as Administrator. Run as the standard non-administrator user.'
   exit 1
 }
+
+$StudioDir = Get-StudioCanonicalPath (Split-Path -Parent $PSScriptRoot)
+$Version = (Get-StudioReleaseVersion $StudioDir)
+if ([string]::IsNullOrWhiteSpace($Version)) { $Version = '15.0.0' }
 
 $StartScript = Join-Path $PSScriptRoot 'Start-Studio.ps1'
 $ActionArgs = "-NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File `"$StartScript`" -Port $Port"
@@ -30,6 +36,6 @@ $trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $principal = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
 
-Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'RepX DevOps Studio V14.1.2 local loopback monitor (least-privilege user task)' -Force | Out-Null
+Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description "RepX DevOps Studio V$Version local loopback monitor (least-privilege user task)" -Force | Out-Null
 Write-Output "REGISTERED TaskName=$TaskName User=$env:USERNAME RunLevel=Limited"
 exit 0

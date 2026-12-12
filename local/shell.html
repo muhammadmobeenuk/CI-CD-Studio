@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RepX Studio · Local</title><link rel="stylesheet" href="/local.css"><link rel="icon" href="/favicon.svg"></head>
+<body><a class="skip" href="#workspace">Skip to workspace</a>
+<div class="mast"><div class="wrap top">
+<div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#55e0b5"/><path d="m9 10 8 8-8 8m11-1h8M20 11h8" fill="none" stroke="#0c2527" stroke-width="3.4"/></svg>RepX Studio <small>V17</small></div>
+<span class="local"><i></i>Local only</span>
+</div></div>
+<main class="wrap" id="workspace">
+<div class="intro"><div><div class="eyebrow">REPX AI &nbsp; / &nbsp; DEVELOPER WORKSPACE</div><h1>Run verification</h1></div>
+<p>No GitHub polling or automatic uploads.<br>Commands run when you start them in PowerShell.</p></div>
+<nav aria-label="Workspace">
+<a href="#queue"><svg viewBox="0 0 24 24"><path d="M2 6h20M2 12h11M2 18h11M17 11l6 4-6 4z"/></svg>Queue</a>
+<a href="#colab"><svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></svg>Colab</a>
+<a href="#checks"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6"/></svg>Workstation</a>
+</nav>
+<!--panels-->
+<section id="checks" class="card" hidden>
+<div class="eyebrow">WINDOWS &nbsp; / &nbsp; INSTALLATION</div>
+<h2>Workstation checks</h2>
+<p>Run <b>Verify-V17.cmd</b> from this installation. Choose the generated <b>summary.json</b> below. Studio checks the release manifest and reconciles all four stages in this browser.</p>
+<label>Local report<input id="localReport" type="file" accept=".json"></label>
+<div class="checks" id="checkResults"></div>
+<output id="evidence" aria-live="polite">No report selected</output>
+<p>These reports are unsigned. A matching report cannot confirm a live RepX AI build, cloud session or deployment.</p>
+<button class="btn" id="clearReport">Clear report</button>
+</section>
+<footer>Studio <span id="version"></span> · Read-only dashboard · Use Start-CI-Monitor.cmd for GitHub monitoring.</footer>
+</main><script type="module" src="/local.js"></script></body></html>

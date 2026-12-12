@@ -8,6 +8,7 @@ import {pipeline} from 'node:stream/promises';
 import {open,lstat,realpath} from 'node:fs/promises';
 import {constants,lstatSync} from 'node:fs';
 import path from 'node:path';
+import {ensureSchemaVersion} from './history.mjs';
 const MiB=1024**2, MAX_ARCHIVE=128*MiB, MAX_EXPANDED=384*MiB, MAX_STATIC=96*MiB, MAX_FILE=24*MiB;
 const HEX=/^[a-f0-9]{64}$/;const SHA=/^[a-f0-9]{40}$/;
 const err=(message,status=400)=>Object.assign(new Error(message),{safe:true,status});
@@ -39,6 +40,7 @@ const CSP="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inlin
 export function createDeployment(delivery,{port=8791}={}){
  const dbFile=path.join(delivery.root,'preview-ledger.sqlite');try{const s=lstatSync(dbFile);if(s.isSymbolicLink()||!s.isFile())throw err('Unsafe preview ledger');}catch(e){if(e.code!=='ENOENT')throw e;}
  const db=new DatabaseSync(dbFile);db.exec(`PRAGMA journal_mode=WAL; PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS preview(singleton INTEGER PRIMARY KEY CHECK(singleton=1),current_id TEXT,previous_id TEXT,generation INTEGER NOT NULL); INSERT OR IGNORE INTO preview VALUES(1,NULL,NULL,0); CREATE TABLE IF NOT EXISTS preview_events(id TEXT PRIMARY KEY,kind TEXT,target TEXT,status TEXT,detail TEXT,at TEXT);`);
+ const schemaVersion=ensureSchemaVersion(db,'preview',1);
  const pointer=()=>db.prepare('SELECT current_id,previous_id,generation FROM preview WHERE singleton=1').get();const at=()=>new Date().toISOString();let active=null,busy=false,ready=false,closing=false,listenError=null,task=null;
  const server=http.createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:8192},(req,res)=>{res.setHeader('Cache-Control','no-store');res.setHeader('Content-Security-Policy',CSP);res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(), payment=()');
  const send=(status,body,type='text/plain; charset=utf-8')=>{res.writeHead(status,{'Content-Type':type});res.end(req.method==='HEAD'?undefined:body);};if(req.headers.host!==`127.0.0.1:${port}`||req.headers.origin&&req.headers.origin!==`http://127.0.0.1:${port}`||(['cross-site','same-site'].includes(req.headers['sec-fetch-site'])&&req.headers['sec-fetch-mode']!=='navigate'))return send(403,'Local preview only');if(!['GET','HEAD'].includes(req.method))return send(405,'Read-only preview');if(!active)return send(503,'No active preview. Activate a verified staged build from Studio.');let name;try{const u=new URL(req.url,'http://127.0.0.1');name=decodeURIComponent(u.pathname).slice(1);if(name)safeName(name);}catch{return send(400,'Invalid path');}if(!name)name='index.html';const bytes=active.files.get(name);if(!bytes)return send(404,'Preview file not found');return send(200,bytes,types[path.posix.extname(name).toLowerCase()]);});server.maxConnections=16;server.keepAliveTimeout=3000;server.maxRequestsPerSocket=100;server.setTimeout(30000,socket=>socket.destroy());server.on('error',()=>{ready=false;listenError='Preview port unavailable; close the other listener and restart Studio.';});server.on('listening',()=>{db.exec("UPDATE preview_events SET status='interrupted',detail='Previous process exited before confirmation' WHERE status='running'");ready=true;});
@@ -50,5 +52,5 @@ export function createDeployment(delivery,{port=8791}={}){
  active=candidate;
  }catch(e){try{db.prepare('UPDATE preview_events SET status=?,detail=? WHERE id=?').run('failed',e.safe?e.message:'Preview validation failed; current served revision preserved',id);}catch{listenError='Preview journal unavailable; stop and review the ledger.';ready=false;}}finally{busy=false;}})();return {id};}
  // Interrupted operations never automatically resume or serve files on restart.
- server.listen(port,'127.0.0.1');return {snapshot,start,async close(){closing=true;if(task)await task;active=null;server.closeAllConnections();await new Promise(r=>server.close(()=>r()));db.close();}};
+ server.listen(port,'127.0.0.1');return {schemaVersion,snapshot,start,async close(){closing=true;if(task)await task;active=null;server.closeAllConnections();await new Promise(r=>server.close(()=>r()));db.close();}};
 }

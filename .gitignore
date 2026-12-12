@@ -1,0 +1,23 @@
+# Runtime state, databases, and logs (never track in Git)
+local-delivery/
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+.studio-runtime/
+logs/
+agent-bridge-token
+
+# Acceptance & debug artifacts
+.playwright-mcp/
+acceptance/reports/acceptance-*.json
+
+# Release staging & distribution packages
+dist-staging/
+*.zip
+*.sha256
+
+# Local environment files
+.env
+.env.*
+node_modules/
