@@ -9,7 +9,7 @@ import {RELEASE_VERSION} from '../release-info.mjs';
 import {verifyRelease} from '../tools/verify-release.mjs';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 export function identity(){
- return {version:RELEASE_VERSION,expectedTests:206,digest:createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json',import.meta.url))).digest('hex')};
+ return {version:RELEASE_VERSION,expectedTests:249,digest:createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json',import.meta.url))).digest('hex')};
 }
 export function assets(){
  const html=read('index.html');
@@ -60,7 +60,7 @@ export function localServer({queue=snapshot,load=sample}={}){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  await verifyRelease();
  const server=localServer();
- server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'Port 8795 is occupied. Close the earlier preview before starting V17.':'Could not start the local dashboard.');process.exitCode=1});
+ server.on('error',e=>{console.error(e.code==='EADDRINUSE'?'Port 8795 is occupied. Close the earlier preview before starting V18.':'Could not start the local dashboard.');process.exitCode=1});
  server.listen(8795,'127.0.0.1',()=>{
   const url='http://127.0.0.1:8795/';
   console.log('RepX Studio',RELEASE_VERSION,url,'· Ctrl+C to stop');

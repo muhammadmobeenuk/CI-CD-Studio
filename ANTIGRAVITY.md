@@ -4,7 +4,7 @@ Use the clean trusted RepX AI worktree with its existing dependencies. Never dis
 
 From that checkout run one command at a time in PowerShell.
 
-    $studio = 'D:\WorkStation\CI-CD-Studio-V17\studio.mjs'
+    $studio = 'D:\WorkStation\CI-CD-Studio-V18\studio.mjs'
     node $studio status
     node $studio run quick
 
