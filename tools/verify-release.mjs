@@ -25,8 +25,8 @@ export async function verifyRelease(directory=root,{requiredFiles=[
   const stat=await lstat(target);if(stat.size!==entry.bytes||digest(await readFile(target))!==entry.sha256)throw Error(`Release integrity mismatch: ${name}`);
  }
  for(const required of requiredFiles)if(!seen.has(required.toLowerCase()))throw Error(`Required release file absent: ${required}`);
- // Packaging writes dist-staging beside the sources. Only allow that exact
- // directory in this verifier's own Git checkout, never in a staged target.
+ // Generated data belongs to a source checkout only. Staged releases stay strict.
+ const generated=new Set(['dist-staging','local-delivery','logs','.studio-runtime','.playwright-mcp']);
  const repoMetadata=new Set(['.git','.github','.gitignore','.gitattributes']);
  const ownRoot=base===await realpath(root);
  const git=ownRoot?await lstat(path.join(base,'.git')).catch(e=>{
@@ -40,7 +40,7 @@ export async function verifyRelease(directory=root,{requiredFiles=[
    if(name==='RELEASE-MANIFEST.json')continue;
    if(item.isSymbolicLink())throw Error(`Unexpected release link: ${name}`);
    if(ownRoot&&repoMetadata.has(name))continue;
-   if(checkout&&name==='dist-staging'&&item.isDirectory())continue;
+   if(checkout&&generated.has(name)&&item.isDirectory())continue;
    if(item.isDirectory()){
     if(!directories.has(name))throw Error(`Unexpected release directory: ${name}`);
     await inventory(path.join(dir,item.name),name+'/');

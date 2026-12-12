@@ -1,5 +1,5 @@
 {
-  "version": "18.0.0-preview.3",
+  "version": "18.0.0-preview.4",
   "generatedFrom": "clean-staging",
   "files": [
     {
@@ -85,7 +85,7 @@
     {
       "path": "AUTOMATION.md",
       "bytes": 6587,
-      "sha256": "d7e7418516682497f4d90ef50583a448f98da0d6fe1b1c26b7be06a2fa787d36"
+      "sha256": "726f7406dbde28c730c21c6a0400deeefc18500127c33fb1b237b0985554eb6b"
     },
     {
       "path": "autopilot/account.mjs",
@@ -590,7 +590,7 @@
     {
       "path": "index.html",
       "bytes": 215849,
-      "sha256": "601ccdcdba83d70f60da964f95526bb07907a6557e58f0d2bef20c8614a3487c"
+      "sha256": "1a364f24a7d3c502c3db92b593627f4f461b6413397097f1e47a8e474ffb515a"
     },
     {
       "path": "infrastructure.mjs",
@@ -615,7 +615,7 @@
     {
       "path": "local/server.mjs",
       "bytes": 4949,
-      "sha256": "1be5de13b4a50a27ba192a7e998df18aa47748542e7e05760595f64279708f51"
+      "sha256": "5ef9fc4a9cd2f0e1ab9965af58a412ff4ddceea58124450eb1c92ffba4ee255c"
     },
     {
       "path": "local/shell.css",
@@ -665,7 +665,7 @@
     {
       "path": "release-info.mjs",
       "bytes": 165,
-      "sha256": "9da4c8a2d12d79e635b53d0a449ac03c27372d94f0a546ca0fd0d2693d2aa7df"
+      "sha256": "90b844bf490167fe66e71d6ba24b45976b4f65644d5372755564827dfba21dcb"
     },
     {
       "path": "retry-policy.mjs",
@@ -735,7 +735,7 @@
     {
       "path": "START-HERE.md",
       "bytes": 15033,
-      "sha256": "cb1a6520f84b2ce36dfd511135ac3095503a31581d3e5918eb50582e275275a0"
+      "sha256": "f1342af5de1db9ad8f325686fcb03720dbd1ff0a5e680af136dae40dc049d3d5"
     },
     {
       "path": "Start-V13-Release-Check.cmd",
@@ -1064,8 +1064,8 @@
     },
     {
       "path": "tests/release-manifest.test.mjs",
-      "bytes": 4861,
-      "sha256": "376e5559edad60686f3433cfba60140ca9ddb00faeb471e8e41a10f9087eac28"
+      "bytes": 4951,
+      "sha256": "118a2d730e2569f7590b1c7bfb16d2522338026620393610f40d206679a050aa"
     },
     {
       "path": "tests/retry.test.mjs",
@@ -1169,8 +1169,8 @@
     },
     {
       "path": "tools/verify-release.mjs",
-      "bytes": 4599,
-      "sha256": "a585659e72d878b88fe59d081d9c0177cd948972d1071a7cf15ba89d9e8c0c53"
+      "bytes": 4631,
+      "sha256": "d5b65678652aee623def7b2fcd95e1b11f88d9c4a071eecae340629b2ec98b58"
     },
     {
       "path": "V10-START-HERE.md",
