@@ -1,5 +1,5 @@
 param(
-  [string]$TaskName = 'RepX-DevOps-Studio-V17',
+  [string]$TaskName = 'RepX-DevOps-Studio-V15',
   [int]$Port = 8787,
   [switch]$StopRunning,
   [switch]$WhatIf

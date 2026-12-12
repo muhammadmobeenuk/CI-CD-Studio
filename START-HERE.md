@@ -85,4 +85,4 @@ The CLI host field contains elapsed milliseconds, CPU percentages mean and peak,
 
 ## Validation
 
-The Windows launcher expects 206 tests and checks both dashboards at 390 and 1440 CSS pixels using local fixtures. A missing browser, omitted tests or failure prevents a pass. A Linux run cannot confirm Windows acceptance. The optional Colab simulations live in acceptance. Results from simulated projects do not establish a successful live RepX AI run or measured laptop savings. Historical release notes under docs/history describe earlier builds and may name obsolete launchers or paths.
+The Windows launcher expects 240 tests and checks both dashboards at 390 and 1440 CSS pixels using local fixtures. A missing browser, omitted tests or failure prevents a pass. A Linux run cannot confirm Windows acceptance. The optional Colab simulations live in acceptance. Results from simulated projects do not establish a successful live RepX AI run or measured laptop savings. Historical release notes under docs/history describe earlier builds and may name obsolete launchers or paths.

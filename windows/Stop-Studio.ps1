@@ -6,42 +6,78 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot 'Studio-Common.ps1')
+
+$StudioDir = Get-StudioCanonicalPath (Split-Path -Parent $PSScriptRoot)
+$DataDir = Get-StudioCanonicalPath $DataDir
 $RuntimeFile = Join-Path $DataDir "studio-runtime-$Port.json"
+$StateFile = Join-Path $DataDir "studio-state-$Port.json"
 $StopFlag = Join-Path $DataDir "studio-stop-$Port.flag"
-$StudioDir = Split-Path -Parent $PSScriptRoot
-function Listener {
-  return (Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue | Select-Object -First 1)
-}
-$listener = Listener
-if (-not (Test-Path -LiteralPath $RuntimeFile)) {
-  if ($listener) { throw 'No launch record. Leaving the listener untouched.' }
-  Write-Output "STOPPED PORT=$Port"
-  exit 0
-}
-$meta = Get-Content -LiteralPath $RuntimeFile -Raw | ConvertFrom-Json
-if ($meta.port -ne $Port -or $meta.studioDir -ne $StudioDir -or $meta.dataDir -ne $DataDir) { throw 'Launch record does not belong to this installation.' }
-if ($listener -and $listener.OwningProcess -ne $meta.pid) { throw 'Different listener detected. Stop refused.' }
-function Get-OwnedProcess([int]$TargetPid,[string]$Started,[string]$ExpectedName,[string]$Marker) {
-  $proc = Get-Process -Id $TargetPid -ErrorAction SilentlyContinue
-  if (-not $proc) { return $null }
-  $info = Get-CimInstance Win32_Process -Filter "ProcessId=$TargetPid" -ErrorAction Stop
-  if ($proc.ProcessName -ne $ExpectedName -or $Started -ne $proc.StartTime.ToUniversalTime().Ticks.ToString() -or -not $info.CommandLine -or -not $info.CommandLine.Contains($Marker)) {
-    throw 'Process identity changed. Stop refused.'
+
+New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
+Set-Content -LiteralPath $StopFlag -Value (Get-Date).ToUniversalTime().ToString('o') -Encoding ascii
+
+$meta = Read-StudioJsonSafe $RuntimeFile
+$stoppedAny = $false
+$previousPid = $null
+$instanceId = if ($null -ne $meta -and $meta.PSObject.Properties['instanceId']) { [string]$meta.instanceId } else { '' }
+
+if ($null -ne $meta) {
+  if ($meta.PSObject.Properties['supervisorPid'] -and $meta.supervisorPid) {
+    $supPid = [int]$meta.supervisorPid
+    $supCreated = if ($meta.PSObject.Properties['supervisorCreationDate']) { [string]$meta.supervisorCreationDate } else { '' }
+    $supInfo = Get-StudioProcessInfo $supPid
+    if (Test-IsOwnedStudioProcess -ProcInfo $supInfo -StudioDir $StudioDir -Port $Port -Role 'supervisor' -ExpectedInstanceId $instanceId -ExpectedCreationDate $supCreated) {
+      Stop-Process -Id $supPid -Force -ErrorAction SilentlyContinue
+      $stoppedAny = $true
+    }
   }
-  return $proc
-}
-$supervisor = Get-OwnedProcess $meta.supervisorPid $meta.supervisorStarted 'powershell' (Join-Path $PSScriptRoot 'Start-Studio.ps1')
-$marker = if ($Port -eq 8787) { '--studio-supervised' } else { 'createMonitor' }
-$node = Get-OwnedProcess $meta.pid $meta.nodeStarted 'node' $marker
-Set-Content -LiteralPath $StopFlag -Value (Get-Date).ToString('o') -Encoding ascii
-foreach ($owned in @($supervisor,$node)) {
-  if ($owned -and -not $owned.HasExited) {
-    $owned.Kill()
-    if (-not $owned.WaitForExit(5000)) { throw 'Studio process did not exit.' }
+  if ($meta.PSObject.Properties['pid'] -and $meta.pid) {
+    $srvPid = [int]$meta.pid
+    $previousPid = $srvPid
+    $srvCreated = if ($meta.PSObject.Properties['processCreationDate']) { [string]$meta.processCreationDate } else { '' }
+    $srvInfo = Get-StudioProcessInfo $srvPid
+    if (Test-IsOwnedStudioProcess -ProcInfo $srvInfo -StudioDir $StudioDir -Port $Port -Role 'server' -ExpectedInstanceId $instanceId -ExpectedCreationDate $srvCreated) {
+      Stop-Process -Id $srvPid -Force -ErrorAction SilentlyContinue
+      $stoppedAny = $true
+    }
   }
 }
-if (Listener) { throw 'Port still occupied. Review before restart.' }
-Remove-Item -LiteralPath $RuntimeFile -Force
-Remove-Item -LiteralPath $StopFlag -Force
+
+$listenPid = Get-StudioListeningPid $Port
+if ($null -ne $listenPid) {
+  $listenInfo = Get-StudioProcessInfo $listenPid
+  if (Test-IsOwnedStudioProcess -ProcInfo $listenInfo -StudioDir $StudioDir -Port $Port -Role 'server') {
+    $previousPid = $listenPid
+    Stop-Process -Id $listenPid -Force -ErrorAction SilentlyContinue
+    $stoppedAny = $true
+  } else {
+    $procName = if ($listenInfo) { $listenInfo.Name } else { 'unknown' }
+    Remove-Item -LiteralPath $StopFlag -Force -ErrorAction SilentlyContinue
+    Write-Error "REFUSED_STOP: Port $Port is held by PID=$listenPid ($procName) which is not owned by Studio at $StudioDir."
+    exit 2
+  }
+}
+
+for ($i = 0; $i -lt 25; $i++) {
+  if ($null -eq (Get-StudioListeningPid $Port)) { break }
+  Start-Sleep -Milliseconds 200
+}
+
+$nowIso = (Get-Date).ToUniversalTime().ToString('o')
+Write-StudioJsonAtomic $StateFile ([ordered]@{
+  state = 'stopped_intentionally'
+  previousPid = $previousPid
+  instanceId = if ($instanceId) { $instanceId } else { $null }
+  port = $Port
+  studioDir = $StudioDir
+  dataDir = $DataDir
+  stoppedAt = $nowIso
+  updatedAt = $nowIso
+  stoppedProcess = $stoppedAny
+})
+
+Remove-Item -LiteralPath $RuntimeFile -Force -ErrorAction SilentlyContinue
+Remove-Item -LiteralPath $StopFlag -Force -ErrorAction SilentlyContinue
 Write-Output "STOPPED PORT=$Port"
 exit 0

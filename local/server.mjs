@@ -9,7 +9,7 @@ import {RELEASE_VERSION} from '../release-info.mjs';
 import {verifyRelease} from '../tools/verify-release.mjs';
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 export function identity(){
- return {version:RELEASE_VERSION,expectedTests:206,digest:createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json',import.meta.url))).digest('hex')};
+ return {version:RELEASE_VERSION,expectedTests:240,digest:createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json',import.meta.url))).digest('hex')};
 }
 export function assets(){
  const html=read('index.html');

@@ -4,7 +4,7 @@ import os from 'node:os';
 
 function defaultDataDir() {
   if (process.env.REPX_DATA_DIR) return path.resolve(process.env.REPX_DATA_DIR);
-  return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'RepX-CI-Studio-v5');
+  return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'RepX-CI-Studio-v17');
 }
 
 function redactBasic(value) {
