@@ -1315,8 +1315,74 @@ function validateReceipt(receipt){
 }
 function compareColabReceipt(receipt,report){
   validateReceipt(receipt);
-  if(![1,2,3].includes(report?.schema)||report.commit!==receipt.commit||report.digest!==receipt.digest)
+  if(![1,2,3,4].includes(report?.schema)||report.commit!==receipt.commit||report.digest!==receipt.digest)
     throw Error('Commit or archive mismatch. Choose the report for this export.');
+  if(report.schema===4){
+    const allowedTargets=['quick','standard','full','build','type-check','test'];
+    const allowedStates=['checkpoint','finished','failed','timeout','interrupted','blocked','cancelled'];
+    if(!allowedTargets.includes(report.target)||typeof report.run!=='string'||!/^[a-f0-9]{32}$/.test(report.run))
+      throw Error('Invalid run identifier or target.');
+    if(!allowedStates.includes(report.state))throw Error('Report state does not match the steps.');
+    if(report.state==='checkpoint'?(typeof report.active!=='string'||!report.active):report.active!==null)
+      throw Error('Report state does not match the steps.');
+    if(report.sourceMode!==undefined&&!['session','upload'].includes(report.sourceMode))
+      throw Error('Invalid archive source.');
+    const source=report.stages;
+    if(!Array.isArray(source)||!source.length||source.length>13)
+      throw Error('Invalid step order, exit code or timing.');
+    const validStageStatus=['passed','pass','failed','fail','blocked','timeout','cancelled','skipped','not_applicable'];
+    const stages=source.map(s=>{
+      const name=s?.name||s?.id;
+      const rawStatus=typeof s?.status==='string'?s.status.toLowerCase():'';
+      const status=rawStatus==='pass'?'passed':rawStatus==='fail'?'failed':rawStatus;
+      const code=s?.exitCode??s?.code??(status==='passed'||status==='not_applicable'?0:1);
+      if(typeof name!=='string'||!name||!validStageStatus.includes(rawStatus)||
+         !Number.isInteger(code)||Math.abs(code)>255||
+         !Number.isFinite(s?.seconds)||s.seconds<0||s.seconds>86400)
+        throw Error('Invalid step order, exit code or timing.');
+      return {id:s.id||name,name,status,code,seconds:s.seconds,reason:typeof s.reason==='string'?s.reason:null};
+    });
+    const hasFailed=stages.some(s=>s.status==='failed');
+    const hasBlocked=stages.some(s=>s.status==='blocked');
+    const hasTimeout=stages.some(s=>s.status==='timeout');
+    const hasCancelled=stages.some(s=>s.status==='cancelled');
+    const hasSkipped=stages.some(s=>s.status==='skipped');
+    if(report.state==='finished'&&(hasFailed||hasBlocked||hasTimeout||hasCancelled))
+      throw Error('Report state does not match the steps.');
+    let tests=null;
+    if(report.tests!=null){
+      const {total,passed,failed,skipped,todo,success}=report.tests;
+      if(typeof success!=='boolean'||![total,passed,failed,skipped,todo].every(n=>Number.isSafeInteger(n)&&n>=0&&n<=10000000)||
+         total!==passed+failed+skipped+todo)throw Error('Invalid test totals.');
+      tests={total,passed,failed,skipped,todo,success};
+    }
+    if(report.skippedTests!==undefined&&!Array.isArray(report.skippedTests))
+      throw Error('Invalid skipped test list.');
+    const skippedCount=Array.isArray(report.skippedTests)?report.skippedTests.length:0;
+    const requiredFull=['preflight','source-integrity','install','structure-and-typecheck','test','backend-validation','assets','build','browser','responsive'];
+    const byName=new Map(stages.map(s=>[s.name,s]));
+    const fullTarget=['full','build'].includes(report.target);
+    const requiredPassed=fullTarget&&requiredFull.every(req=>byName.get(req)?.status==='passed');
+    const changedStage=byName.get('changed-files');
+    const changedOk=!changedStage||['passed','not_applicable'].includes(changedStage.status);
+    const commandsComplete=report.state==='finished'&&fullTarget&&requiredPassed&&changedOk&&!hasFailed&&!hasBlocked&&!hasTimeout&&!hasCancelled&&!hasSkipped;
+    const testsComplete=!!tests?.success&&tests.total>0&&tests.total===tests.passed&&tests.failed===0&&tests.skipped===0&&tests.todo===0&&skippedCount===0;
+    const complete=commandsComplete&&testsComplete;
+    const rows=stages.map(({name,code,seconds})=>({name,code,seconds}));
+    const firstBad=stages.find(s=>['failed','blocked','timeout','cancelled','skipped'].includes(s.status));
+    const status=report.state==='checkpoint'?'Checkpoint only · '+stages.length+' stages completed · '+report.active+' unconfirmed':
+      report.state==='timeout'||hasTimeout?'Time limit reached at '+(firstBad?.name||stages.at(-1).name):
+      report.state==='cancelled'||report.state==='interrupted'||hasCancelled?'Interrupted at '+(firstBad?.name||stages.at(-1).name):
+      hasFailed||report.state==='failed'?'Stopped at '+(firstBad?.name||stages.at(-1).name)+' · exit '+(firstBad?.code??1):
+      hasBlocked||report.state==='blocked'?'Blocked at '+(firstBad?.name||stages.at(-1).name):
+      hasSkipped?'Verification incomplete · skipped stage '+(firstBad?.name||''):
+      complete?'All stages and reported tests passed':
+      tests&&(tests.skipped>0||tests.todo>0||skippedCount>0)?'Test run incomplete · skipped or todo tests present':
+      fullTarget?(tests?'Test run incomplete':'Test counts missing · command results only'):
+      'Partial profile ('+report.target+') · '+stages.length+' stages completed';
+    return {rows,stages,status,state:report.state,complete,commandsComplete,tests,skippedCount,install:null,sourceMode:report.sourceMode,
+      run:report.run,target:report.target,total:stages.reduce((n,r)=>n+r.seconds,0)};
+  }
   const stages=['install','type-check','test','build'];
   const modern=report.schema>=2;
   const source=report.steps;

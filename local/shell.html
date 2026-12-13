@@ -1,39 +1,939 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RepX Studio · Local</title><link rel="stylesheet" href="/local.css"><link rel="icon" href="/favicon.svg"></head>
-<body><a class="skip" href="#workspace">Skip to workspace</a>
-<div class="mast"><div class="wrap top">
-<div class="brand"><svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#55e0b5"/><path d="m9 10 8 8-8 8m11-1h8M20 11h8" fill="none" stroke="#0c2527" stroke-width="3.4"/></svg>RepX Studio <small>V18</small></div>
-<span class="local"><i></i>Local dashboard</span>
-</div></div>
-<main class="wrap" id="workspace">
-<div class="intro"><div><div class="eyebrow">REPX AI &nbsp; / &nbsp; DEVELOPER WORKSPACE</div><h1>Run verification</h1></div>
-<p>Cloud checks require one-time setup.<br>Delivery is off until you enable it.</p></div>
-<section class="auto" id="autoPanel" aria-label="Antigravity automation">
-<div class="autoHead"><div><div class="eyebrow">ANTIGRAVITY &nbsp; / &nbsp; GOOGLE COLAB</div><h2 id="autoTitle">Checking automation…</h2></div><span id="autoMode" class="chip">Report only</span></div>
-<div class="autoGrid">
-<div><small>Google access</small><strong id="autoAccount">Checking…</strong></div>
-<div><small>Daily units reserved</small><strong id="autoBudget">—</strong></div>
-<div><small>Last revision</small><strong id="autoSha">—</strong></div>
-<div><small>Verification</small><strong id="autoResult">—</strong></div></div>
-<p id="autoHelp" role="status">Use Connect from the Start menu to authorize the dedicated CPU runner.</p>
-<details id="autoDetails" hidden><summary>Run details</summary><pre id="autoReport"></pre></details>
-</section>
-<nav aria-label="Workspace">
-<a href="#queue"><svg viewBox="0 0 24 24"><path d="M2 6h20M2 12h11M2 18h11M17 11l6 4-6 4z"/></svg>Queue</a>
-<a href="#colab"><svg viewBox="0 0 24 24"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></svg>Colab</a>
-<a href="#checks"><svg viewBox="0 0 24 24"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6"/></svg>Workstation</a>
-</nav>
-<!--panels-->
-<section id="checks" class="card" hidden>
-<div class="eyebrow">WINDOWS &nbsp; / &nbsp; INSTALLATION</div>
-<h2>Workstation checks</h2>
-<p>Run <b>Verify-V18.cmd</b> from this installation. Choose the generated <b>summary.json</b> below. Studio checks the release manifest and reconciles all four stages in this browser.</p>
-<label>Local report<input id="localReport" type="file" accept=".json"></label>
-<div class="checks" id="checkResults"></div>
-<output id="evidence" aria-live="polite">No report selected</output>
-<p>These reports are unsigned. A matching report cannot confirm a live RepX AI build, cloud session or deployment.</p>
-<button class="btn" id="clearReport">Clear report</button>
-</section>
-<footer>Studio <span id="version"></span> · Read-only dashboard · Use Start-CI-Monitor.cmd for GitHub monitoring.</footer>
-</main><script type="module" src="/local.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>RepX Studio · Local Cloud Verification</title>
+  <link rel="stylesheet" href="/local.css">
+  <link rel="icon" href="/favicon.svg">
+</head>
+<body>
+  <a class="skip" href="#workspace">Skip to workspace</a>
+  <header class="mast">
+    <div class="wrap top">
+      <div class="brand">
+        <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
+          <rect width="36" height="36" rx="10" fill="#56dbaf"/>
+          <path d="m9 10 8 8-8 8m11-1h8M20 11h8" fill="none" stroke="#0c2527" stroke-width="3.4"/>
+        </svg>
+        <div>
+          <div class="brandTitle">RepX Studio <small id="brandVersion">V18.5</small></div>
+          <div class="brandSub">Local Cloud Verification Console</div>
+        </div>
+      </div>
+      <div class="mastRight">
+        <a class="livePill" id="mastLiveBadge" href="#live" hidden>
+          <span class="pulseDot" aria-hidden="true"></span>
+          <span id="mastLiveText">Verification active</span>
+        </a>
+        <span class="local" id="mastConn"><i></i><span id="mastConnText">127.0.0.1:8795</span></span>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" id="workspace">
+    <div class="intro">
+      <div>
+        <div class="eyebrow">REPX AI &nbsp;/&nbsp; ANTIGRAVITY &amp; GOOGLE COLAB</div>
+        <h1>Cloud verification studio</h1>
+      </div>
+      <p class="introSub">Isolated Google Colab verification with local manifest integrity, UTC budget controls, and report-only delivery lock.</p>
+    </div>
+
+    <div class="alertBanner alertDanger" id="globalAlert" role="alert" hidden>
+      <div class="alertText">
+        <strong id="globalAlertTitle">Local dashboard connection interrupted</strong>
+        <span id="globalAlertDetail">Checking local server at 127.0.0.1:8795…</span>
+      </div>
+      <button class="btn btnSm" id="globalRetryBtn" type="button">Retry connection</button>
+    </div>
+
+    <nav class="navRail" aria-label="Workspace">
+      <a href="#overview" data-tab="overview">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+        <span>Overview</span>
+      </a>
+      <a href="#live" data-tab="live">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/></svg>
+        <span>Live</span>
+        <span class="navBadge" id="navLiveBadge" hidden>RUN</span>
+      </a>
+      <a href="#tests" data-tab="tests">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>Test Results</span>
+      </a>
+      <a href="#colab" data-tab="colab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></svg>
+        <span>Google Colab</span>
+      </a>
+      <a href="#repo" data-tab="repo">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="9" r="3"/><path d="M6 9v6M9 6h5a4 4 0 0 1 4 4"/></svg>
+        <span>Repository</span>
+      </a>
+      <a href="#history" data-tab="history">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+        <span>History</span>
+      </a>
+      <a href="#settings" data-tab="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        <span>Settings</span>
+      </a>
+      <span class="navDivider" aria-hidden="true"></span>
+      <a href="#queue" data-tab="queue" class="navUtil">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h11M2 18h11M17 11l6 4-6 4z"/></svg>
+        <span>Queue</span>
+      </a>
+      <a href="#manual-colab" data-tab="manual-colab" class="navUtil">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span>Manual Colab</span>
+      </a>
+      <a href="#checks" data-tab="checks" class="navUtil">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6"/></svg>
+        <span>Workstation</span>
+      </a>
+    </nav>
+
+    <!-- SCREEN A: OVERVIEW -->
+    <section id="overview" class="view" aria-label="Overview">
+      <div class="alertBanner alertWarn" id="ovAlert" role="status" hidden>
+        <div class="alertText">
+          <strong id="ovAlertTitle">Action required</strong>
+          <span id="ovAlertDetail"></span>
+        </div>
+        <a class="btn btnSm" id="ovAlertLink" href="#settings">Inspect</a>
+      </div>
+
+      <section class="auto" id="autoPanel" aria-label="Antigravity automation">
+        <div class="autoHead">
+          <div>
+            <div class="eyebrow">ANTIGRAVITY &nbsp;/&nbsp; GOOGLE COLAB</div>
+            <h2 id="autoTitle">Checking automation…</h2>
+          </div>
+          <div class="chipRow">
+            <span id="ovProfileChip" class="chip">Profile: full</span>
+            <span id="autoMode" class="chip chipLocked">Report only · push locked OFF</span>
+          </div>
+        </div>
+
+        <div class="actionBar">
+          <div class="inlineControls">
+            <label class="fieldCompact">
+              <span>Profile</span>
+              <select id="ovProfile" aria-label="Verification profile">
+                <option value="full">Full (13 stages)</option>
+                <option value="standard">Standard</option>
+                <option value="quick">Quick</option>
+              </select>
+            </label>
+            <label class="fieldCompact">
+              <span>Target checkout</span>
+              <select id="ovWorktree" aria-label="Target repository or worktree">
+                <option value="">Primary repository</option>
+              </select>
+            </label>
+          </div>
+          <div class="btnGroup">
+            <button class="btn btnPrimary" id="ovCheckBtn" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5L20 7"/></svg>
+              <span>Check Now</span>
+            </button>
+            <button class="btn" id="ovTestColabBtn" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></svg>
+              <span>Test Colab</span>
+            </button>
+            <a class="btn" id="ovOpenLiveBtn" href="#live" hidden>Open Live View</a>
+          </div>
+        </div>
+        <p class="statusLine" id="ovActionMsg" role="status" aria-live="polite"></p>
+
+        <div class="autoGrid">
+          <div><small>Google access</small><strong id="autoAccount">Checking…</strong></div>
+          <div><small>Daily units reserved</small><strong id="autoBudget">—</strong></div>
+          <div><small>Last revision</small><strong id="autoSha">—</strong></div>
+          <div><small>Verification</small><strong id="autoResult">—</strong></div>
+        </div>
+        <p id="autoHelp" role="status">Loading automation summary…</p>
+        <details id="autoDetails" hidden>
+          <summary>Latest run JSON</summary>
+          <pre id="autoReport"></pre>
+        </details>
+      </section>
+
+      <div class="kpiGrid">
+        <article class="card kpiCard">
+          <div class="kpiHead">
+            <span class="eyebrow">GOOGLE AUTH</span>
+            <span class="badge" id="ovAuthBadge">Checking</span>
+          </div>
+          <div class="kpiVal" id="ovAuthVal">—</div>
+          <p class="small" id="ovAuthDetail">Inspecting stored OAuth grant and Colab tier…</p>
+          <a class="cardLink" href="#colab">Manage Google Colab →</a>
+        </article>
+
+        <article class="card kpiCard">
+          <div class="kpiHead">
+            <span class="eyebrow">ANTIGRAVITY HOOK</span>
+            <span class="badge" id="ovHookBadge">Checking</span>
+          </div>
+          <div class="kpiVal" id="ovHookVal">—</div>
+          <p class="small" id="ovHookDetail">Checking Stop hook registration…</p>
+          <a class="cardLink" href="#settings">Configure hook →</a>
+        </article>
+
+        <article class="card kpiCard">
+          <div class="kpiHead">
+            <span class="eyebrow">BRANCH &amp; SHA</span>
+            <span class="badge" id="ovTreeBadge">Checking</span>
+          </div>
+          <div class="kpiVal mono" id="ovBranch">—</div>
+          <p class="small mono" id="ovSha">—</p>
+          <p class="small" id="ovTreeState">Inspecting repository cleanliness…</p>
+          <a class="cardLink" href="#repo">Repository health →</a>
+        </article>
+
+        <article class="card kpiCard">
+          <div class="kpiHead">
+            <span class="eyebrow">LATEST VERDICT</span>
+            <span class="badge" id="ovVerdictBadge">—</span>
+          </div>
+          <div class="kpiVal" id="ovTestsSummary">No runs</div>
+          <p class="small" id="ovRunMeta">Run Check Now or complete a Stop hook commit check.</p>
+          <a class="cardLink" href="#tests">Inspect test results →</a>
+        </article>
+      </div>
+
+      <div class="grid2">
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">WORKSTATION &amp; QUEUE</div>
+              <h2>Local CPU / RAM &amp; jobs</h2>
+            </div>
+            <a class="btn btnSm" href="#queue">Open Queue</a>
+          </div>
+          <div class="meterGrid">
+            <div class="meterBox">
+              <div class="meterRow"><span>Host CPU</span><strong id="ovCpuVal">—</strong></div>
+              <progress id="ovCpuBar" max="100"></progress>
+            </div>
+            <div class="meterBox">
+              <div class="meterRow"><span>Host RAM</span><strong id="ovRamVal">—</strong></div>
+              <progress id="ovRamBar" max="100"></progress>
+            </div>
+          </div>
+          <div class="kvCompact">
+            <div><span>Local capacity</span><strong id="ovQueueCapacity">—</strong></div>
+            <div><span>Local active / waiting</span><strong id="ovQueueSummary">—</strong></div>
+          </div>
+          <h3 class="subhead">Active &amp; waiting verification jobs</h3>
+          <div id="ovJobsList" class="stackList">
+            <p class="emptyNote">Checking active jobs…</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">CLOUD RUNTIME &amp; BUDGET</div>
+              <h2>Colab runner &amp; UTC allowance</h2>
+            </div>
+            <a class="btn btnSm" href="#colab">Inspect Colab</a>
+          </div>
+          <div class="kvCompact">
+            <div><span>Cloud runtime</span><strong id="ovCloudRuntime">—</strong></div>
+            <div><span>Configured shape</span><strong id="ovCloudShape">—</strong></div>
+          </div>
+          <div class="budgetMeters">
+            <div class="meterBox">
+              <div class="meterRow"><span>Daily UTC reservation</span><strong id="ovDailyText">—</strong></div>
+              <progress id="ovDailyBar" max="100" value="0"></progress>
+            </div>
+            <div class="meterBox">
+              <div class="meterRow"><span>Setup unit allocation</span><strong id="ovAllocText">—</strong></div>
+              <progress id="ovAllocBar" max="100" value="0"></progress>
+            </div>
+          </div>
+          <p class="small" id="ovBudgetNote">Duration-based usage is estimated locally and is not provider-verified Google billing.</p>
+        </section>
+      </div>
+    </section>
+
+    <!-- SCREEN B: LIVE VERIFICATION -->
+    <section id="live" class="view" hidden aria-label="Live verification">
+      <div class="card">
+        <div class="panelhead">
+          <div>
+            <div class="eyebrow">LIVE EXECUTION &nbsp;/&nbsp; 13-STAGE PIPELINE</div>
+            <h2 id="lvTitle">No verification run active</h2>
+          </div>
+          <div class="chipRow">
+            <span class="badge" id="lvStateBadge">IDLE</span>
+            <span class="chip mono" id="lvElapsed">00:00</span>
+            <span class="chip mono" id="lvJobId">—</span>
+          </div>
+        </div>
+
+        <div class="actionBar">
+          <div class="btnGroup">
+            <button class="btn btnPrimary" id="lvStartBtn" type="button">Start Check Now</button>
+            <button class="btn btnDanger" id="lvCancelBtn" type="button" disabled>Cancel Run</button>
+            <div class="confirmInline" id="lvCancelConfirmWrap" hidden>
+              <span>Cancel active cloud verification?</span>
+              <button class="btn btnSm btnDanger" id="lvCancelConfirmBtn" type="button">Confirm Cancel</button>
+              <button class="btn btnSm" id="lvCancelAbortBtn" type="button">Keep Running</button>
+            </div>
+            <button class="btn" id="lvRefreshBtn" type="button">Refresh</button>
+          </div>
+          <p class="statusLine" id="lvActionMsg" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="progressCard">
+          <div class="meterRow">
+            <strong id="lvStageLabel">Waiting for run</strong>
+            <span class="mono" id="lvPctLabel">0%</span>
+          </div>
+          <progress id="lvProgressBar" max="13" value="0"></progress>
+        </div>
+
+        <div class="configStrip" id="lvConfigGrid">
+          <div><small>CPU Shape</small><strong id="lvShape">—</strong></div>
+          <div><small>Profile</small><strong id="lvProfile">—</strong></div>
+          <div><small>Runtime ID</small><strong class="mono" id="lvRuntimeId">—</strong></div>
+          <div><small>Commit / Branch</small><strong class="mono" id="lvCommit">—</strong></div>
+          <div><small>Repository</small><strong class="mono" id="lvRepo">—</strong></div>
+          <div><small>Workers / Fail Policy</small><strong id="lvWorkers">—</strong></div>
+        </div>
+      </div>
+
+      <div class="grid2Live">
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">EXECUTION PIPELINE</div>
+              <h2>13-stage timeline</h2>
+            </div>
+            <span class="small" id="lvStageSummary">0 / 13 completed</span>
+          </div>
+          <div id="lvStageList" class="stageList">
+            <p class="emptyNote">No stages recorded yet. Start a run from Overview or Live.</p>
+          </div>
+        </section>
+
+        <section class="card" id="lvLogCard">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">REDACTED STREAM</div>
+              <h2>Sanitized live logs</h2>
+            </div>
+            <div class="btnGroup">
+              <label class="checkInline"><input type="checkbox" id="lvAutoScroll" checked> Auto-scroll</label>
+              <button class="btn btnSm" id="lvCopyLogBtn" type="button">Copy logs</button>
+            </div>
+          </div>
+          <div class="filterRow">
+            <label class="searchField">
+              <span class="sr">Filter live logs</span>
+              <input id="lvLogFilter" type="search" placeholder="Filter log lines…">
+            </label>
+          </div>
+          <pre id="lvLogOutput" class="logBox" tabindex="0">No live logs captured for this run.</pre>
+        </section>
+      </div>
+    </section>
+
+    <!-- SCREEN C: TEST RESULTS -->
+    <section id="tests" class="view" hidden aria-label="Test results">
+      <div class="card">
+        <div class="panelhead">
+          <div>
+            <div class="eyebrow">VITEST &amp; VALIDATION GATES</div>
+            <h2>Test results &amp; diagnostics</h2>
+          </div>
+          <div class="btnGroup">
+            <button class="btn btnPrimary" id="tsCopyDiagBtn" type="button" disabled>Copy Diagnostics for Antigravity</button>
+          </div>
+        </div>
+
+        <div class="actionBar">
+          <label class="fieldCompact">
+            <span>Inspect run</span>
+            <select id="tsRunSelect" aria-label="Select run for test results">
+              <option value="">No recorded runs</option>
+            </select>
+          </label>
+          <div class="chipRow">
+            <span class="badge" id="tsVerdictBadge">—</span>
+            <span class="chip mono" id="tsCommitMeta">—</span>
+          </div>
+          <p class="statusLine" id="tsCopyStatus" role="status" aria-live="polite"></p>
+        </div>
+
+        <div class="alertBanner alertWarn" id="tsWarningBanner" hidden>
+          <div class="alertText">
+            <strong id="tsWarningTitle">Verification gate alert</strong>
+            <span id="tsWarningDetail"></span>
+          </div>
+        </div>
+
+        <div class="kpiGrid">
+          <div class="statTile"><small>Passed</small><strong class="cGreen" id="tsPassed">—</strong></div>
+          <div class="statTile"><small>Failed</small><strong class="cRed" id="tsFailed">—</strong></div>
+          <div class="statTile"><small>Skipped</small><strong class="cAmber" id="tsSkipped">—</strong></div>
+          <div class="statTile"><small>Todo</small><strong class="cBlue" id="tsTodo">—</strong></div>
+        </div>
+        <p class="small" id="tsTotalMeta">Select a verification run to inspect test counts and assertions.</p>
+        <p class="small" id="tsStageNotes"></p>
+      </div>
+
+      <div class="card">
+        <div class="panelhead">
+          <div>
+            <div class="eyebrow">FAILURE &amp; SKIP EXPLORER</div>
+            <h2>Assertions, stack traces &amp; grouped failures</h2>
+          </div>
+          <span class="small" id="tsMatchCount">0 items</span>
+        </div>
+        <div class="filterBar">
+          <label class="searchField">
+            <span class="sr">Search tests</span>
+            <input id="tsSearch" type="search" placeholder="Search test name, file path, error…">
+          </label>
+          <label class="fieldInline">
+            <span>Status</span>
+            <select id="tsStatusFilter">
+              <option value="all">All reported items</option>
+              <option value="failed">Failed only</option>
+              <option value="skipped">Skipped only</option>
+              <option value="passed">Stage summary</option>
+            </select>
+          </label>
+          <label class="fieldInline">
+            <span>Group by</span>
+            <select id="tsGroupBy">
+              <option value="file">File path</option>
+              <option value="category">Stage / category</option>
+              <option value="flat">Flat list</option>
+            </select>
+          </label>
+          <button class="btn btnSm" id="tsClearFilters" type="button">Reset</button>
+        </div>
+        <div id="tsResultsList" class="stackList">
+          <p class="emptyNote">No test diagnostics available for the selected run.</p>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">EXPLICIT SKIP INVENTORY</div>
+              <h2>Skipped tests &amp; files</h2>
+            </div>
+          </div>
+          <div id="tsSkippedList" class="stackList">
+            <p class="emptyNote">No skipped tests recorded.</p>
+          </div>
+          <h3 class="subhead">Relevant source &amp; changed files</h3>
+          <div id="tsSourceFiles" class="chipList">
+            <span class="small">No source files recorded.</span>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">MULTI-RUN COMPARISON</div>
+              <h2>Regression history</h2>
+            </div>
+          </div>
+          <div id="tsRegressionList" class="stackList">
+            <p class="emptyNote">At least 2 verification runs are required to compute regression history.</p>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- SCREEN D: GOOGLE COLAB -->
+    <section id="colab" class="view" hidden aria-label="Google Colab">
+      <div class="card">
+        <div class="panelhead">
+          <div>
+            <div class="eyebrow">GOOGLE COLABORATORY &nbsp;/&nbsp; RUNTIME &amp; BUDGET</div>
+            <h2>Colab connection &amp; live runtimes</h2>
+          </div>
+          <div class="btnGroup">
+            <button class="btn" id="cbTestBtn" type="button">Test Connection</button>
+            <button class="btn btnPrimary" id="cbLiveBtn" type="button">Refresh Live Inventory</button>
+          </div>
+        </div>
+        <div class="chipRow">
+          <span class="badge" id="cbHealthBadge">Unknown</span>
+          <span class="chip" id="cbLastChecked">Never checked</span>
+        </div>
+        <p class="statusLine" id="cbActionMsg" role="status" aria-live="polite"></p>
+
+        <div class="alertBanner alertWarn" id="cbAlert" hidden>
+          <div class="alertText">
+            <strong id="cbAlertTitle">Colab notice</strong>
+            <span id="cbAlertDetail"></span>
+          </div>
+        </div>
+
+        <div class="kpiGrid">
+          <div class="statTile"><small>Subscription tier</small><strong id="cbTier">—</strong></div>
+          <div class="statTile"><small>Eligible CPU shapes</small><strong id="cbShapes">—</strong></div>
+          <div class="statTile"><small>Configured allowance</small><strong id="cbConfigUnits">—</strong></div>
+          <div class="statTile"><small>UTC daily reserved</small><strong id="cbDailyUsed">—</strong></div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">ESTIMATED VS CONFIGURED</div>
+              <h2>Budget ledger &amp; cleanup status</h2>
+            </div>
+          </div>
+          <dl class="kvList" id="cbBudgetDetails">
+            <div><dt>Active reservation lock</dt><dd id="cbActiveRes">None</dd></div>
+            <div><dt>Last confirmed shutdown</dt><dd id="cbLastShutdown">None recorded</dd></div>
+            <div><dt>Usage basis</dt><dd id="cbUsageBasis">estimated_from_duration (never provider_verified)</dd></div>
+            <div><dt>Failed cleanups</dt><dd id="cbFailedCleanups">None</dd></div>
+          </dl>
+          <p class="small">Studio tracks configured limits and estimated unit reservations locally. Google Colab billing and actual unit consumption are governed by your Google account.</p>
+        </section>
+
+        <section class="card" id="cbReconnectCard">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">OAUTH PKCE &amp; RECOVERY</div>
+              <h2>Reconnect controls</h2>
+            </div>
+            <a class="btn btnSm" href="#manual-colab">Manual Notebook</a>
+          </div>
+          <p class="small">OAuth sign-in uses loopback PKCE via the local CLI so raw OAuth JSON and refresh tokens never enter browser state.</p>
+          <div class="cmdBox">
+            <code>node autopilot/cli.mjs setup</code>
+            <button class="btn btnSm" id="cbCopySetupBtn" type="button">Copy setup command</button>
+          </div>
+          <div class="cmdBox">
+            <code>node autopilot/cli.mjs disconnect</code>
+            <button class="btn btnSm" id="cbCopyDisconnectBtn" type="button">Copy disconnect command</button>
+          </div>
+          <p class="statusLine" id="cbCmdMsg" role="status" aria-live="polite"></p>
+        </section>
+      </div>
+
+      <section class="card" id="cbRuntimesWrap">
+        <div class="panelhead">
+          <div>
+            <div class="eyebrow">DEDICATED CPU INVENTORY</div>
+            <h2>Active Colab runtimes</h2>
+          </div>
+          <span class="small">Pre-existing non-Studio runtimes are strictly protected</span>
+        </div>
+        <div id="cbRuntimeList" class="stackList">
+          <p class="emptyNote">Click Refresh Live Inventory to inspect active Google Colab runtimes.</p>
+        </div>
+        <div class="confirmPanel" id="cbTermConfirmWrap" hidden>
+          <strong id="cbTermPrompt">Confirm runtime termination</strong>
+          <p class="small">Only Studio-created <code>studio-*</code> runtimes can be terminated here. Enter the runtime ID below to confirm deletion.</p>
+          <div class="inlineControls">
+            <label class="fieldCompact">
+              <span>Runtime ID confirmation</span>
+              <input id="cbTermInput" type="text" autocomplete="off" placeholder="studio-...">
+            </label>
+            <button class="btn btnDanger" id="cbTermConfirmBtn" type="button">Terminate Runtime</button>
+            <button class="btn" id="cbTermCancelBtn" type="button">Cancel</button>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <!-- SCREEN E: REPOSITORY HEALTH -->
+    <section id="repo" class="view" hidden aria-label="Repository health">
+      <div class="card">
+        <div class="panelhead">
+          <div>
+            <div class="eyebrow">GIT SOURCE &amp; SECRET SCREENING</div>
+            <h2>Repository health</h2>
+          </div>
+          <div class="btnGroup">
+            <button class="btn" id="rpRefreshBtn" type="button">Refresh repo</button>
+            <button class="btn btnPrimary" id="rpCheckPrimaryBtn" type="button">Run Check on Primary</button>
+          </div>
+        </div>
+        <div class="chipRow">
+          <span class="chip mono" id="rpPath">—</span>
+          <span class="chip mono" id="rpRemote">—</span>
+        </div>
+        <p class="statusLine" id="rpActionMsg" role="status" aria-live="polite"></p>
+
+        <div class="kpiGrid">
+          <div class="statTile">
+            <small>Working tree</small>
+            <strong id="rpCleanBadge">—</strong>
+            <span class="small" id="rpChangeCounts">—</span>
+          </div>
+          <div class="statTile">
+            <small>Branch &amp; commit</small>
+            <strong class="mono" id="rpBranch">—</strong>
+            <span class="small mono" id="rpHeadSha">—</span>
+          </div>
+          <div class="statTile">
+            <small>Archive estimate</small>
+            <strong id="rpArchiveSize">—</strong>
+            <span class="small">Limit: 512 MiB</span>
+          </div>
+          <div class="statTile">
+            <small>Secret screening</small>
+            <strong id="rpSecretStatus">—</strong>
+            <span class="small" id="rpSecretDetail">—</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">WORKING TREE DIFF</div>
+              <h2>Changed &amp; untracked files</h2>
+            </div>
+          </div>
+          <div id="rpDirtyFilesList" class="stackList">
+            <p class="emptyNote">Inspecting git status…</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">EXPORT GATE</div>
+              <h2>Secret &amp; archive screening</h2>
+            </div>
+          </div>
+          <div id="rpSecretFindings" class="stackList">
+            <p class="emptyNote">Screening tracked files…</p>
+          </div>
+        </section>
+      </div>
+
+      <section class="card" id="rpWorktreesCard">
+        <div class="panelhead">
+          <div>
+            <div class="eyebrow">ISOLATED GIT WORKTREES</div>
+            <h2>Trusted worktrees</h2>
+          </div>
+        </div>
+        <div class="actionBar">
+          <label class="fieldGrow">
+            <span>Add linked RepX-AI worktree path</span>
+            <input id="rpAddWtPath" type="text" placeholder="D:\WorkStation\RepX-AI-wt-...">
+          </label>
+          <button class="btn btnPrimary" id="rpAddWtBtn" type="button">Verify &amp; Add Worktree</button>
+        </div>
+        <div id="rpWorktreeList" class="stackList">
+          <p class="emptyNote">No linked worktrees inspected yet.</p>
+        </div>
+      </section>
+    </section>
+
+    <!-- SCREEN F: HISTORY & ANALYTICS -->
+    <section id="history" class="view" hidden aria-label="History and analytics">
+      <div class="card">
+        <div class="panelhead">
+          <div>
+            <div class="eyebrow">TRENDS, ANALYTICS &amp; DIFFS</div>
+            <h2>Verification history &amp; analytics</h2>
+          </div>
+          <div class="btnGroup">
+            <span class="chip" id="hsTotalRuns">0 runs</span>
+            <button class="btn" id="hsRefreshBtn" type="button">Refresh</button>
+          </div>
+        </div>
+        <div class="filterBar">
+          <label class="searchField">
+            <span class="sr">Search runs</span>
+            <input id="hsSearch" type="search" placeholder="Search commit SHA, branch, profile, status…">
+          </label>
+          <label class="fieldInline">
+            <span>Verdict</span>
+            <select id="hsVerdictFilter">
+              <option value="all">All verdicts</option>
+              <option value="PASS">PASS</option>
+              <option value="FAIL">FAIL</option>
+              <option value="BLOCKED">BLOCKED</option>
+              <option value="CANCELLED">CANCELLED</option>
+              <option value="TIMEOUT">TIMEOUT</option>
+              <option value="STALE">STALE</option>
+              <option value="INFRASTRUCTURE_ERROR">INFRASTRUCTURE_ERROR</option>
+              <option value="CLEANUP_REQUIRED">CLEANUP_REQUIRED</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">REAL RUN TIMINGS</div>
+              <h2>Duration trend</h2>
+            </div>
+            <span class="small" id="hsDurationUnit">Seconds</span>
+          </div>
+          <div id="hsDurationChart" class="chartBox">
+            <p class="emptyNote">At least 2 recorded runs are required to plot duration trends.</p>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">VITEST PASS RATIO</div>
+              <h2>Pass-rate trend</h2>
+            </div>
+            <span class="small">0% – 100%</span>
+          </div>
+          <div id="hsPassRateChart" class="chartBox">
+            <p class="emptyNote">At least 2 runs with recorded test counts are required to plot pass-rate trends.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="grid3">
+        <section class="card">
+          <div class="panelhead"><h2>Failure categories</h2></div>
+          <div id="hsFailureCategories" class="stackList">
+            <p class="emptyNote">No recorded failures.</p>
+          </div>
+        </section>
+        <section class="card">
+          <div class="panelhead"><h2>Cloud resource usage</h2></div>
+          <div id="hsResourceUsage" class="stackList">
+            <p class="emptyNote">No resource data yet.</p>
+          </div>
+        </section>
+        <section class="card">
+          <div class="panelhead"><h2>Cloud vs local breakdown</h2></div>
+          <div id="hsCloudVsLocal" class="stackList">
+            <p class="emptyNote">Awaiting local &amp; cloud runs.</p>
+          </div>
+        </section>
+      </div>
+
+      <section class="card">
+        <div class="panelhead">
+          <div>
+            <div class="eyebrow">DIFF ENGINE</div>
+            <h2>Commit-to-commit comparison</h2>
+          </div>
+        </div>
+        <div class="actionBar">
+          <label class="fieldCompact">
+            <span>Baseline run A</span>
+            <select id="hsCompareA"><option value="">Select baseline run</option></select>
+          </label>
+          <label class="fieldCompact">
+            <span>Target run B</span>
+            <select id="hsCompareB"><option value="">Select target run</option></select>
+          </label>
+          <button class="btn btnPrimary" id="hsCompareBtn" type="button" disabled>Compare runs</button>
+        </div>
+        <div id="hsCompareResult" class="stackList">
+          <p class="emptyNote">Select two verification runs to compare durations, verdicts, stage outcomes, and regressions.</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="panelhead">
+          <div>
+            <div class="eyebrow">SAVED RUN REPORTS</div>
+            <h2>Historical reports</h2>
+          </div>
+        </div>
+        <div class="tableWrap">
+          <table class="dataTable">
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Verdict</th>
+                <th>Revision</th>
+                <th>Profile</th>
+                <th>Duration</th>
+                <th>Tests</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="hsHistoryList">
+              <tr><td colspan="7" class="emptyCell">No verification history recorded yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="hsDetailBox" class="detailBox" hidden>
+          <div class="panelhead">
+            <h3 id="hsDetailTitle">Run details</h3>
+            <button class="btn btnSm" id="hsDetailCloseBtn" type="button">Close</button>
+          </div>
+          <div id="hsDetailBody"></div>
+        </div>
+      </section>
+    </section>
+
+    <!-- SCREEN G: SETTINGS -->
+    <section id="settings" class="view" hidden aria-label="Settings">
+      <div class="grid2">
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">VERIFICATION &amp; BUDGET POLICY</div>
+              <h2>Studio configuration</h2>
+            </div>
+          </div>
+          <form id="stConfigForm" class="formGrid">
+            <label>
+              <span>Trusted primary repository</span>
+              <input id="stRepo" type="text" readonly>
+            </label>
+            <label>
+              <span>Default verification profile</span>
+              <select id="stProfile">
+                <option value="full">full (all 13 stages)</option>
+                <option value="standard">standard</option>
+                <option value="quick">quick</option>
+              </select>
+            </label>
+            <div class="grid2Compact">
+              <label>
+                <span>Setup unit allocation</span>
+                <input id="stUnits" type="number" min="0.01" step="0.01">
+              </label>
+              <label>
+                <span>Estimated units / hour</span>
+                <input id="stRate" type="number" min="0.01" step="0.01">
+              </label>
+              <label>
+                <span>Daily UTC reservation limit</span>
+                <input id="stDaily" type="number" min="0.01" max="100" step="0.01">
+              </label>
+              <label>
+                <span>Cloud run timeout (minutes)</span>
+                <input id="stTimeoutMin" type="number" min="5" max="90" step="1">
+              </label>
+            </div>
+            <label class="checkRow">
+              <input id="stContinueOnFail" type="checkbox">
+              <span>Continue stages 08–11 when build or tests fail (full diagnostics, verdict still FAIL)</span>
+            </label>
+            <label class="checkRow">
+              <input id="stStandardFallback" type="checkbox">
+              <span>Allow fallback to SHAPE_STANDARD when SHAPE_HIGHMEM is unavailable</span>
+            </label>
+            <div class="btnGroup">
+              <button class="btn btnPrimary" id="stSaveBtn" type="submit">Save Settings</button>
+              <p class="statusLine" id="stSaveMsg" role="status" aria-live="polite"></p>
+            </div>
+          </form>
+        </section>
+
+        <section class="card">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">DELIVERY &amp; IDE HOOKS</div>
+              <h2>GitHub policy &amp; Antigravity hook</h2>
+            </div>
+          </div>
+          <div class="policyBox" id="stPushCard">
+            <div class="meterRow">
+              <strong>GitHub Delivery Policy</strong>
+              <span class="badge badgeLocked">LOCKED OFF · REPORT ONLY</span>
+            </div>
+            <p class="small">Auto-push cannot be enabled from the local Studio UI. Passing runs produce local verification reports only.</p>
+          </div>
+
+          <div class="hookBox" id="stHookCard">
+            <div class="meterRow">
+              <strong>Antigravity Stop Hook</strong>
+              <span class="badge" id="stHookStatus">Checking</span>
+            </div>
+            <p class="small mono" id="stHookPath">~/.gemini/config/hooks.json</p>
+            <p class="small mono" id="stHookCmd">—</p>
+            <div class="btnGroup">
+              <button class="btn btnPrimary" id="stHookInstallBtn" type="button">Install Hook</button>
+              <button class="btn btnDanger" id="stHookRemoveBtn" type="button">Remove Hook</button>
+            </div>
+            <p class="statusLine" id="stHookMsg" role="status" aria-live="polite"></p>
+          </div>
+        </section>
+      </div>
+
+      <div class="grid2">
+        <section class="card" id="stRecoveryCard">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">AUTH &amp; RECOVERY</div>
+              <h2>Google OAuth &amp; lock reset</h2>
+            </div>
+          </div>
+          <p class="small">Keep Google Desktop OAuth JSON files outside both RepX-AI and Studio directories. Use <code>node autopilot/cli.mjs setup</code> in a terminal to authorize or refresh OAuth offline access.</p>
+          <div class="confirmPanel">
+            <strong>Reset active / pending runtime lock</strong>
+            <p class="small">Use only after confirming no Studio verification process is running and any stranded Colab runtime has been stopped.</p>
+            <div class="inlineControls">
+              <label class="fieldCompact">
+                <span>Type RESET to confirm</span>
+                <input id="stResetInput" type="text" autocomplete="off" placeholder="RESET">
+              </label>
+              <button class="btn btnDanger" id="stResetBtn" type="button">Reset Lock</button>
+            </div>
+            <p class="statusLine" id="stResetMsg" role="status" aria-live="polite"></p>
+          </div>
+        </section>
+
+        <section class="card" id="stManifestCard">
+          <div class="panelhead">
+            <div>
+              <div class="eyebrow">RELEASE INTEGRITY</div>
+              <h2>Installation manifest check</h2>
+            </div>
+            <button class="btn btnSm" id="stVerifyBtn" type="button">Re-verify</button>
+          </div>
+          <dl class="kvList">
+            <div><dt>Manifest status</dt><dd id="stManifestBadge">Checking</dd></div>
+            <div><dt>Studio version</dt><dd id="stManifestVersion">—</dd></div>
+            <div><dt>Verified files</dt><dd id="stManifestFiles">—</dd></div>
+            <div><dt>Manifest SHA-256</dt><dd class="mono" id="stManifestDigest">—</dd></div>
+          </dl>
+          <h3 class="subhead">Legacy &amp; workstation tools</h3>
+          <div class="btnGroup">
+            <a class="btn btnSm" href="#queue">Verification Queue</a>
+            <a class="btn btnSm" href="#manual-colab">Manual Colab Comparison</a>
+            <a class="btn btnSm" href="#checks">Workstation Report Check</a>
+          </div>
+        </section>
+      </div>
+    </section>
+
+    <!-- LEGACY PANELS: #sched (Queue) and #cloudPilot (Manual Colab / #colab compatibility) -->
+    <!--panels-->
+
+    <!-- LEGACY WORKSTATION CHECKS: #checks -->
+    <section id="checks" class="card" hidden>
+      <div class="eyebrow">WINDOWS &nbsp;/&nbsp; INSTALLATION</div>
+      <h2>Workstation checks</h2>
+      <p>Run <b>Verify-V18.cmd</b> from this installation. Choose the generated <b>summary.json</b> below. Studio checks the release manifest and reconciles all four stages in this browser.</p>
+      <label>Local report<input id="localReport" type="file" accept=".json"></label>
+      <div class="checks" id="checkResults"></div>
+      <output id="evidence" aria-live="polite">No report selected</output>
+      <p>These reports are unsigned. A matching report cannot confirm a live RepX AI build, cloud session or deployment.</p>
+      <button class="btn" id="clearReport" type="button">Clear report</button>
+    </section>
+
+    <footer>Studio <span id="version"></span> · Loopback-only dashboard · Report-only delivery · Use Start-CI-Monitor.cmd for GitHub monitoring.</footer>
+  </main>
+
+  <script type="module" src="/local.js"></script>
+</body>
+</html>

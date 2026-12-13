@@ -10,7 +10,14 @@ export async function verifyRelease(directory=root,{requiredFiles=[
  'app.js','index.html','server.mjs','start-ci-monitor.cmd',
  'tools/build-frontend.mjs','tools/stage-release.mjs','acceptance/check.mjs',
  'v15-start-here.md','release-info.mjs','redact.mjs','orchestration-store.mjs',
- 'state-machine.mjs','antigravity-adapter.mjs','validation-engine.mjs','antigravity/hook-relay.mjs','START-HERE.md','START.cmd','Verify-V17.cmd','Verify-V18.cmd','INSTALL.cmd','Studio.cmd','autopilot/engine.mjs','autopilot/cli.mjs','autopilot/account.mjs','autopilot/source.mjs','autopilot/install.mjs','autopilot/shell.ps1','colab/cloud.mjs','colab/discover.mjs','colab/report.mjs','local/server.mjs','local/main.js','local/shell.html','local/shell.css','local/readiness.mjs','scheduler/engine.mjs','studio.mjs','colab/RepX-Colab.ipynb','acceptance/workstation.mjs'
+ 'state-machine.mjs','antigravity-adapter.mjs','validation-engine.mjs','antigravity/hook-relay.mjs',
+ 'START-HERE.md','START.cmd','Verify-V17.cmd','Verify-V18.cmd','INSTALL.cmd','Studio.cmd',
+ 'autopilot/engine.mjs','autopilot/cli.mjs','autopilot/account.mjs','autopilot/source.mjs','autopilot/install.mjs','autopilot/shell.ps1',
+ 'autopilot/diagnostics.mjs','autopilot/worktrees.mjs','autopilot/budget.mjs',
+ 'colab/cloud.mjs','colab/discover.mjs','colab/report.mjs',
+ 'local/server.mjs','local/dashboard-api.mjs','local/main.js','local/shell.html','local/shell.css','local/readiness.mjs',
+ 'scheduler/engine.mjs','studio.mjs','colab/RepX-Colab.ipynb','acceptance/workstation.mjs',
+ 'docs/V18.5-INSTALL-AND-UPGRADE.md','docs/V18.5-COLAB-CONNECTION.md','docs/V18.5-ANTIGRAVITY-INTEGRATION.md','docs/V18.5-LIMITATIONS-AND-RISKS.md'
 ]}={}){
  const base=await realpath(directory),manifestPath=path.join(base,'RELEASE-MANIFEST.json');
  const info=await lstat(manifestPath);if(!info.isFile()||info.isSymbolicLink()||info.size>2*1024*1024)throw Error('Invalid release manifest file');
