@@ -152,7 +152,7 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
     res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':'attachment; filename="RepX-Colab.ipynb"'});
     return res.end(files[3]);
   }
-  if(pathname==='/'||pathname==='/index.html'||pathname==='/app.js'){const js=pathname==='/app.js';res.writeHead(200,{'Content-Type':js?'text/javascript; charset=utf-8':'text/html; charset=utf-8'});return res.end(js?files[1]:files[0].toString('utf8').replaceAll('https://github.com/muhammadmobeenuk/RepX-AI','https://github.com/'+repository).replace('data-repository="muhammadmobeenuk/RepX-AI"','data-repository="'+repository+'"').replace('id="workspaceName">RepX-AI','id="workspaceName">'+repository.split('/')[1]));}
+  if(pathname==='/'||pathname==='/index.html'||pathname==='/app.js'){const js=pathname==='/app.js';res.writeHead(200,{'Content-Type':js?'text/javascript; charset=utf-8':'text/html; charset=utf-8'});return res.end(js?files[1]:files[0].toString('utf8').replace('STUDIO_INSTALL_PATH',()=>path.dirname(fileURLToPath(import.meta.url)).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;')).replaceAll('https://github.com/muhammadmobeenuk/RepX-AI','https://github.com/'+repository).replace('data-repository="muhammadmobeenuk/RepX-AI"','data-repository="'+repository+'"').replace('id="workspaceName">RepX-AI','id="workspaceName">'+repository.split('/')[1]));}
   if(!pathname.startsWith('/api/'))return send(404,{error:'Not found'});
   if(req.headers['x-repx-monitor']!=='1')return send(403,{error:'Monitor request header required'});
   try{

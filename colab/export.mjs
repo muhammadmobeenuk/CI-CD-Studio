@@ -13,7 +13,7 @@ if(git('status','--porcelain','--untracked-files=normal'))fail('Local changes or
 if(JSON.parse(git('show','HEAD:package.json')).name!=='repx-ai')fail('Expected RepX AI');
  if(git('ls-tree','-rz',sha).split('\0').some(row=>/^(120000|160000) /.test(row)))fail('This notebook cannot reproduce symlinks or submodules.');
  const paths=git('ls-tree','-rz','--name-only',sha).split('\0').filter(Boolean);
- const blocked=paths.filter(p=>/(^|\/)(\.env(\..*)?|\.npmrc|\.netrc|id_rsa|id_ed25519|credentials\.json|repx\.db|\.ssh|secrets)(\/|$)|\.(pem|pfx|key|jks|keystore|p12|sqlite3?|db|dump|bak)$/i.test(p)&&!/(^|\/)\.env\.(example|sample|template)$/i.test(p));
+ const blocked=paths.filter(p=>/(^|\/)(\.env(\..*)?|\.npmrc|\.netrc|id_rsa|id_ed25519|credentials\.json|client_secret[^/]*\.json|application_default_credentials\.json|repx\.db|\.ssh|secrets)(\/|$)|\.(pem|pfx|key|jks|keystore|p12|sqlite3?|db|dump|bak)$/i.test(p)&&!/(^|\/)\.env\.(example|sample|template)$/i.test(p));
  if(blocked.length)fail('Review locally. Possible sensitive files: '+blocked.join(', '));
  if(!paths.includes('package-lock.json'))fail('Missing npm lockfile');
 const base=resolve(homedir(),'Studio-Colab');

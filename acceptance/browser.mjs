@@ -12,19 +12,29 @@ import {assets,identity} from '../local/server.mjs';
 const run=promisify(execFile);
 const read=name=>readFileSync(new URL('../'+name,import.meta.url),'utf8');
 export function browserFixture(){
- const page=read('index.html').replace('<head>','<head><script src="/watch.js"></script>').replace('</body>','<script src="/probe.js"></script></body>');
+ const studioPath=resolve(fileURLToPath(new URL('..',import.meta.url))).replaceAll('&','&amp;').replaceAll('"','&quot;').replaceAll('<','&lt;');
+ const page=read('index.html').replace('value="STUDIO_INSTALL_PATH"',()=>'value="'+studioPath+'"').replace('<head>','<head><script src="/watch.js"></script>').replace('</body>','<script src="/probe.js"></script></body>');
  const files={'/':page,'/app.js':read('app.js'),'/probe.js':read('acceptance/probe.js'),'/favicon.svg':read('favicon.svg'),
   '/watch.js':"window.studioErrors=[];window.addEventListener('error',e=>studioErrors.push(e.message));window.addEventListener('unhandledrejection',e=>studioErrors.push(String(e.reason)))"};
  for(const [key,[,text]] of assets()){
   if(key==='/')files['/desk']=text.replace('<head>','<head><script src="/watch.js"></script>').replace('</body>','<script type="module" src="/probe.js"></script></body>');
   else if(['/local.js','/local.css','/readiness.mjs'].includes(key))files[key]=text;
  }
+ const nowIso=new Date().toISOString();
+ const fixtureRun={id:'11111111-1111-4111-8111-111111111111',state:'PASS',status:'Four commands and reported tests passed',started:nowIso,finished:nowIso,durationSeconds:12.4,branch:'main',sha:'a'.repeat(40),profile:'full',shape:'SHAPE_HIGHMEM',workers:2,estimatedUnits:0.01,tests:{total:6,passed:6,failed:0,skipped:0,todo:0,success:true},failedStages:[],failuresCount:0,skippedCount:0};
  const data={
   '/api/package':identity(),
-  '/api/session':{releaseVersion:RELEASE_VERSION,repository:'muhammadmobeenuk/RepX-AI',controls:false,reviewedReruns:false,deployment:false,nonce:null},
-  '/api/overview':{runs:[],runners:[],observedAt:new Date().toISOString()},
+  '/api/session':{releaseVersion:RELEASE_VERSION,repository:'muhammadmobeenuk/RepX-AI',controls:false,reviewedReruns:false,deployment:false,nonce:null,csrfToken:'fixture-csrf',readOnlyRemote:true,autoPushPolicy:'off'},
+  '/api/overview':{runs:[],runners:[],observedAt:nowIso},
   '/api/local-delivery':{available:false},
-  '/api/local-queue':{active:0,waiting:1,resource:{cpu:27,used:48,workers:2,reason:'Test fixture',at:Date.now()},jobs:[{id:8,mode:'quick',revision:'a'.repeat(10),state:'waiting',created:Date.now()}]}
+  '/api/local-queue':{active:0,waiting:1,resource:{cpu:27,used:48,workers:2,reason:'Test fixture',at:Date.now()},jobs:[{id:8,mode:'quick',revision:'a'.repeat(10),state:'waiting',created:Date.now()}]},
+  '/api/automation':{enabled:true,push:'off',daily:0.5,connection:{checked:nowIso,shapes:['SHAPE_HIGHMEM']},active:false,pending:null,latest:fixtureRun,reserved:0.01},
+  '/api/autopilot/overview':{ok:true,timestamp:nowIso,automation:{enabled:true,active:false,pending:null,push:'off',profile:'full',repo:'D:\\WorkStation\\RepX-AI',shape:'SHAPE_HIGHMEM'},auth:{status:'connected',checkedAt:nowIso,tier:'Colab Pro',shapes:['SHAPE_HIGHMEM','SHAPE_STANDARD'],message:'Fixture connected'},hook:{status:'installed',installed:true,path:'hooks.json',detail:'Stop hook configured'},repo:{ok:true,path:'D:\\WorkStation\\RepX-AI',branch:'main',sha:'a'.repeat(40),clean:true,changedCount:0,untrackedCount:0,error:null},worktrees:[],budget:{configuredUnits:10,allocatedUnits:0.01,remainingAllocation:9.99,dailyLimit:0.5,dailyReserved:0.01,dailyRemaining:0.49,dailyCount:1,dailyMaxCount:10,activeReservation:null,activeRuntimes:[],lastConfirmedShutdown:null,failedCleanups:[],usageBasis:'estimated_from_duration'},latest:fixtureRun,activeJob:null,localQueue:{available:true,active:0,waiting:1,resource:{cpu:27,used:48,workers:2,reason:'Test fixture',at:Date.now()},jobs:[{id:8,mode:'quick',revision:'a'.repeat(10),state:'waiting',created:Date.now()}]}},
+  '/api/autopilot/live':{ok:true,active:false,cancellable:false,pending:null,job:null},
+  '/api/autopilot/history':{ok:true,runs:[fixtureRun],analytics:{totalRuns:1,verdictCounts:{PASS:1},stageFailureCounts:{},avgDurationSeconds:12.4,peakDurationSeconds:12.4,totalEstimatedUnits:0.01,shapesUsed:{SHAPE_HIGHMEM:1},localSummary:{available:true,active:0,waiting:1,recentCount:1,passed:0,failed:0,avgMs:null}}},
+  '/api/autopilot/repo':{ok:true,primary:{ok:true,path:'D:\\WorkStation\\RepX-AI',remote:'muhammadmobeenuk/RepX-AI',branch:'main',sha:'a'.repeat(40),clean:true,changedFiles:[],untrackedFiles:[],archiveEstimateBytes:1024,archiveLimitBytes:536870912,secretScreening:{passed:true,findings:[],summary:'Clean fixture'}},worktrees:[]},
+  '/api/autopilot/colab':{ok:true,live:false,connection:{status:'connected',checkedAt:nowIso,tier:'Colab Pro',shapes:['SHAPE_HIGHMEM','SHAPE_STANDARD'],error:null},budget:{configuredUnits:10,allocatedUnits:0.01,remainingAllocation:9.99,dailyLimit:0.5,dailyReserved:0.01,dailyRemaining:0.49,dailyCount:1,dailyMaxCount:10,activeReservation:null,activeRuntimes:[],lastConfirmedShutdown:null,failedCleanups:[],usageBasis:'estimated_from_duration'},runtimes:[],liveError:null,pending:null},
+  '/api/autopilot/settings':{ok:true,config:{enabled:true,repo:'D:\\WorkStation\\RepX-AI',profile:'full',units:10,rate:0.26,daily:0.5,timeoutMinutes:60,shape:'SHAPE_HIGHMEM',continueOnTestFailure:true,allowStandardFallback:true,push:'off',pushLocked:true},hooks:{status:'installed',installed:true,path:'hooks.json',command:'node autopilot/cli.mjs hook',detail:'Installed'},manifest:{verified:true,version:RELEASE_VERSION,files:39,digest:identity().digest,error:null}}
  };
  return createServer((req,res)=>{
   const url=new URL(req.url,'http://127.0.0.1'),p=url.pathname;

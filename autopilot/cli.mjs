@@ -1,0 +1,326 @@
+import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createInterface } from 'node:readline/promises';
+import { randomUUID } from 'node:crypto';
+import { access, connect, home, inspectAccount, load, save, terminateRuntime, verifyStoredCredentialsReadable } from './account.mjs';
+import { actionsOff, Blocked, identify, requireOk, screenRepository } from './source.mjs';
+import { addTrustedWorktree, listRepoWorktrees, removeTrustedWorktree } from './worktrees.mjs';
+import { clearFailedCleanup, getBudgetSummary, reserve } from './budget.mjs';
+import { classifyError, ERROR_CODES, redactSensitive, StudioError, validateCredentialFile, VERDICTS } from './diagnostics.mjs';
+import {
+  cancelActiveJob,
+  compareJobs,
+  getJobReport,
+  inspectHooks,
+  listJobHistory,
+  manageHooks,
+  reply,
+  start,
+  status,
+} from './engine.mjs';
+import { verifyRelease } from '../tools/verify-release.mjs';
+
+export function parseCheckArgs(args) {
+  const opts = {
+    worktree: null,
+    profile: null,
+    continueOnTestFailure: undefined,
+    allowDetached: false,
+    baseRef: null,
+  };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--worktree' && args[i + 1]) opts.worktree = args[++i];
+    else if (a.startsWith('--worktree=')) opts.worktree = a.slice(11);
+    else if (a === '--profile' && args[i + 1]) opts.profile = args[++i];
+    else if (a.startsWith('--profile=')) opts.profile = a.slice(10);
+    else if (a === '--continue-on-test-failure') opts.continueOnTestFailure = true;
+    else if (a === '--no-continue-on-test-failure') opts.continueOnTestFailure = false;
+    else if (a === '--allow-detached') opts.allowDetached = true;
+    else if (a === '--base' && args[i + 1]) opts.baseRef = args[++i];
+    else if (a.startsWith('--base=')) opts.baseRef = a.slice(7);
+    else throw new Blocked('Unknown check option: ' + a);
+  }
+  if (opts.profile !== null && !['quick', 'standard', 'full'].includes(opts.profile)) {
+    throw new Blocked('Invalid profile. Use quick, standard, or full.');
+  }
+  return opts;
+}
+
+async function setupWizard(mode) {
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const ask = async (q, d = '') => (await rl.question(q + (d ? ' [' + d + ']' : '') + ': ')).trim().replace(/^"|"$/g, '') || d;
+  try {
+    if (mode === 'reset') {
+      requireOk(
+        (await ask('Only after checking no Studio job is running and any stranded runtime has been stopped, type RESET')) === 'RESET',
+        'Cancelled'
+      );
+      save('pending.json', null);
+      rmSync(join(home, 'running'), { recursive: true, force: true });
+      rmSync(join(home, 'cancel.json'), { force: true });
+      console.log('Reset complete.');
+      return;
+    }
+    if (mode === 'push') {
+      const c = load('config.json');
+      requireOk(c?.enabled, 'Connect first.');
+      const choice = await ask('Type FEATURE to push future clean passes on allowed feature branches, or OFF', 'OFF');
+      if (choice === 'FEATURE') requireOk(actionsOff(), 'GitHub Actions must be disabled first.');
+      c.push = choice === 'FEATURE' ? 'feature' : 'off';
+      save('config.json', c);
+      console.log('Delivery:', c.push);
+      return;
+    }
+
+    await verifyRelease();
+    console.log('RepX Studio | Connect Google and Antigravity\nOne trusted checkout only. Never paste access tokens.');
+    requireOk(!existsSync(join(home, 'running')), 'Wait for the current job before reconnecting.');
+
+    const repo = realpathSync(await ask('RepX AI repository', 'D:\\WorkStation\\RepX-AI'));
+    const { branch, head } = identify(repo, { requireBranch: true });
+    const file = await ask('Path to your downloaded Google Desktop OAuth client JSON (outside both folders)');
+    validateCredentialFile(file, { forbiddenRoots: [repo] });
+
+    const units = Number(await ask('Remaining Colab units to allocate for this setup'));
+    const rate = Number(await ask('Estimated units per hour for the chosen CPU'));
+    const daily = Number(await ask('Daily reservation limit in units, UTC', '0.5'));
+    const shape = (await ask('CPU shape HIGH or STANDARD', 'HIGH')).toUpperCase() === 'HIGH' ? 'SHAPE_HIGHMEM' : 'SHAPE_STANDARD';
+    const allowFallbackInput = (await ask('Allow automatic SHAPE_STANDARD fallback if HIGHMEM is unavailable? yes/no', 'yes')).toLowerCase();
+    const allowStandardFallback = allowFallbackInput !== 'no' && allowFallbackInput !== 'n' && allowFallbackInput !== 'false';
+
+    const c = {
+      enabled: true,
+      allocation: randomUUID(),
+      repo,
+      trustedWorktrees: [],
+      baseline: branch + ':' + head,
+      units,
+      rate,
+      daily,
+      shape,
+      allowStandardFallback,
+      profile: 'full',
+      continueOnTestFailure: true,
+      maxMinutes: 60,
+      runtime: 'auto',
+      push: 'off',
+    };
+    reserve(c, null, new Date().toISOString().slice(0, 10));
+
+    console.log(
+      'After new commits, Antigravity Stop will send the entire committed RepX archive to Google, execute npm scripts on a new CPU and remove that runtime. Review tracked secrets first. No auto-push. Estimates cannot cap Google billing. Do not proceed if setup requires paid access.'
+    );
+    requireOk((await ask('Type CONNECT to authorize this workflow')) === 'CONNECT', 'Cancelled');
+
+    const specs = await connect(file, { forbiddenRoots: [repo] });
+    requireOk(
+      specs.some(x => x.shape === shape) || (allowStandardFallback && specs.some(x => x.shape === 'SHAPE_STANDARD')),
+      'CPU unavailable. Choose an eligible shape in setup.'
+    );
+    manageHooks(true);
+    save('config.json', c);
+    save('latest.json', null);
+    console.log('Connected. Restart Antigravity or open a new conversation. Use Check now to verify the current clean commit.');
+  } finally {
+    rl.close();
+  }
+}
+
+async function runDoctor(args) {
+  const live = args.includes('--live');
+  const checks = [];
+  let healthy = true;
+
+  try {
+    const rel = await verifyRelease();
+    checks.push({ name: 'release_manifest', ok: true, detail: `Verified ${rel.files} files (V${rel.version})` });
+  } catch (err) {
+    healthy = false;
+    checks.push({ name: 'release_manifest', ok: false, detail: redactSensitive(err?.message, 250) });
+  }
+
+  const config = load('config.json');
+  checks.push({ name: 'config', ok: Boolean(config?.enabled), detail: config?.enabled ? `Enabled for ${config.repo}` : 'Not connected' });
+
+  if (config?.repo) {
+    const repoScreen = screenRepository(config.repo);
+    checks.push({
+      name: 'repository',
+      ok: repoScreen.readyForCheck || repoScreen.originTrusted,
+      detail: repoScreen.clean ? `Clean (${repoScreen.branch || 'detached'} @ ${repoScreen.head?.slice(0, 10)})` : repoScreen.issues.map(i => i.message).join('; '),
+    });
+    const wt = listRepoWorktrees(config);
+    checks.push({
+      name: 'worktrees',
+      ok: !wt.error,
+      detail: `${wt.worktrees.length} worktree(s), ${wt.trustedWorktrees.length} trusted linked worktree(s)`,
+    });
+  }
+
+  try {
+    const cred = verifyStoredCredentialsReadable();
+    checks.push({ name: 'google_credentials', ok: true, detail: `DPAPI encrypted credentials readable (${cred.clientId})` });
+  } catch (err) {
+    healthy = false;
+    checks.push({ name: 'google_credentials', ok: false, detail: redactSensitive(err?.message, 250) });
+  }
+
+  const hooks = inspectHooks();
+  checks.push({
+    name: 'antigravity_hook',
+    ok: hooks.installed && hooks.matchesCurrentInstall,
+    detail: hooks.installed ? (hooks.matchesCurrentInstall ? 'Installed and matches current CLI path' : 'Installed for a different Studio path') : 'Hook not installed',
+  });
+
+  const budget = getBudgetSummary(config);
+  const pending = load('pending.json');
+  const lockActive = existsSync(join(home, 'running'));
+  const hasCleanupIssue = Boolean(pending || budget.failedCleanups.length > 0);
+  if (hasCleanupIssue) healthy = false;
+  checks.push({
+    name: 'runtime_cleanup_and_budget',
+    ok: !hasCleanupIssue,
+    detail: hasCleanupIssue
+      ? `Cleanup required: pending=${pending?.runtime || 'none'}, failedCleanups=${budget.failedCleanups.length}`
+      : `Clean (${budget.estimatedSpentToday}/${budget.dailyLimitUtc} daily UTC units estimated, activeLock=${lockActive})`,
+  });
+
+  let liveAccount = null;
+  if (live) {
+    try {
+      const token = await access();
+      liveAccount = await inspectAccount(token);
+      checks.push({
+        name: 'colab_live_account',
+        ok: liveAccount.cpuShapes.length > 0,
+        detail: `${liveAccount.cpuShapes.map(s => s.shape).join(', ') || 'no CPU'}; runtimes: ${liveAccount.studioRuntimes.length} studio, ${liveAccount.userRuntimes.length} user`,
+      });
+    } catch (err) {
+      healthy = false;
+      checks.push({ name: 'colab_live_account', ok: false, detail: redactSensitive(err?.message, 250) });
+    }
+  }
+
+  return { ok: healthy, checks, ...(liveAccount ? { account: liveAccount } : {}) };
+}
+
+async function handleWorktrees(args) {
+  const sub = args[0] || 'list';
+  if (sub === 'list') return listRepoWorktrees();
+  if (sub === 'add') {
+    const target = args.slice(1).find(x => !x.startsWith('--'));
+    requireOk(Boolean(target), 'Supply worktree path: worktrees add <path> [--allow-detached]');
+    const allowDetached = args.includes('--allow-detached');
+    return addTrustedWorktree(target, { allowDetached });
+  }
+  if (sub === 'remove') {
+    const target = args.slice(1).find(x => !x.startsWith('--'));
+    requireOk(Boolean(target), 'Supply worktree path: worktrees remove <path>');
+    return removeTrustedWorktree(target);
+  }
+  throw new Blocked('Unknown worktrees subcommand. Use list, add <path>, or remove <path>.');
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  const mode = argv[0] || 'status';
+  const rest = argv.slice(1);
+
+  if (mode === 'hook') {
+    let payload;
+    try {
+      payload = JSON.parse(readFileSync(0, 'utf8'));
+    } catch {
+      console.log('{"decision":"stop"}');
+      return;
+    }
+    console.log(JSON.stringify(reply(await start(payload))));
+    return;
+  }
+
+  if (mode === 'disconnect') {
+    const c = load('config.json');
+    if (c) save('config.json', { ...c, enabled: false, push: 'off' });
+    rmSync(join(home, 'account.json'), { force: true });
+    rmSync(join(home, 'connection.json'), { force: true });
+    manageHooks(false);
+    console.log('Local automation disabled. Revoke Google access in your Google account if no longer needed.');
+    return;
+  }
+
+  if (['setup', 'push', 'reset'].includes(mode)) {
+    return setupWizard(mode);
+  }
+
+  let result;
+  if (mode === 'report') {
+    const id = rest.find(x => !x.startsWith('--'));
+    const asMd = rest.includes('--md');
+    result = getJobReport(id, { markdown: asMd });
+    requireOk(result !== null, 'Report not found: ' + id);
+    if (asMd) {
+      console.log(result.markdown);
+      return;
+    }
+  } else if (mode === 'compare') {
+    const ids = rest.filter(x => !x.startsWith('--'));
+    result = compareJobs(ids[0], ids[1]);
+  } else if (mode === 'history') {
+    const limIdx = rest.indexOf('--limit');
+    const limit = limIdx >= 0 ? Number(rest[limIdx + 1]) : 50;
+    result = listJobHistory(limit);
+  } else if (mode === 'check') {
+    const opts = parseCheckArgs(rest);
+    result = await start(null, true, opts);
+    if (result?.state !== VERDICTS.PASS) process.exitCode = 1;
+  } else if (mode === 'cancel') {
+    result = cancelActiveJob(rest.join(' ') || 'Cancelled from CLI');
+  } else if (mode === 'cleanup') {
+    const runtimeId = rest.find(x => !x.startsWith('--'));
+    requireOk(Boolean(runtimeId), 'Supply studio-* runtimeId to clean up.');
+    const token = await access();
+    result = await terminateRuntime(runtimeId, token);
+    if (result.verified) {
+      const idOnly = result.runtimeId;
+      const pending = load('pending.json');
+      if (pending?.runtime === idOnly || pending?.runtime === result.name) save('pending.json', null);
+      clearFailedCleanup(idOnly);
+    }
+  } else if (mode === 'doctor') {
+    result = await runDoctor(rest);
+    if (!result.ok) process.exitCode = 1;
+  } else if (mode === 'worktrees') {
+    result = await handleWorktrees(rest);
+  } else if (mode === 'hook-status') {
+    result = inspectHooks();
+  } else if (mode === 'hook-install') {
+    result = manageHooks(true);
+  } else if (mode === 'hook-remove') {
+    result = manageHooks(false);
+  } else if (mode === 'status') {
+    result = status();
+  } else {
+    throw new Blocked('Unknown command: ' + mode);
+  }
+
+  console.log(JSON.stringify(result, null, 2));
+}
+
+const isEntry =
+  process.argv[1] &&
+  resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+
+if (isEntry) {
+  const mode = process.argv[2] || 'status';
+  main().catch(e => {
+    const classified = e instanceof StudioError ? e : classifyError(e);
+    const message = e instanceof Blocked ? redactSensitive(e.message, 500) : classified.remediation || 'Check Studio setup, repository path, Google access and permissions.';
+    if (mode === 'hook') {
+      console.log(JSON.stringify({ decision: 'continue', reason: 'Studio could not verify this task. ' + message + ' Do not push.' }));
+    } else {
+      console.error(message);
+      process.exitCode = 2;
+    }
+  });
+}
