@@ -1,5 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   access,
@@ -28,6 +28,7 @@ import {
 import { identify, screenRepository } from '../autopilot/source.mjs';
 import { addTrustedWorktree, listRepoWorktrees, removeTrustedWorktree, verifyLinkedWorktree } from '../autopilot/worktrees.mjs';
 import { RELEASE_VERSION } from '../release-info.mjs';
+import { sample as defaultSampleLoad } from '../scheduler/engine.mjs';
 import { verifyRelease } from '../tools/verify-release.mjs';
 import { STAGED_SEQUENCE } from '../colab/cloud.mjs';
 
@@ -46,7 +47,7 @@ export const ALLOWED_AUTOPILOT_POST_PATHS = new Set([
   '/api/autopilot/reset',
 ]);
 
-const FORBIDDEN_KEYS = /^(client_secret|refresh_token|access_token|id_token|proxy_token|connectioninfo|credentials|installed|oauth|x-colab-runtime-proxy-token)$/i;
+const FORBIDDEN_KEYS = /^(client_secret|refresh_token|access_token|id_token|proxy_token|connectioninfo|credentials|oauth|x-colab-runtime-proxy-token)$/i;
 
 export function sanitizePayload(value, depth = 0) {
   if (depth > 12 || value === null || value === undefined) return value;
@@ -57,6 +58,7 @@ export function sanitizePayload(value, depth = 0) {
     const out = {};
     for (const [k, v] of Object.entries(value)) {
       if (FORBIDDEN_KEYS.test(k)) continue;
+      if (k.toLowerCase() === 'installed' && v && typeof v === 'object') continue;
       if (k === 'token') continue;
       out[k] = sanitizePayload(v, depth + 1);
     }
@@ -120,6 +122,15 @@ function readJsonBody(req) {
     });
     req.on('error', err => fail(err));
   });
+}
+
+function readAccountStamp(homeDir) {
+  try {
+    const st = statSync(join(homeDir, 'account.json'));
+    return `${st.mtimeMs}:${st.size}`;
+  } catch {
+    return 'missing';
+  }
 }
 
 function safeHookSummary(raw) {
@@ -320,7 +331,7 @@ function normalizeJobForUi(raw, config) {
     profile: raw.profile || raw.target || config?.profile || 'full',
     shape: raw.hardware?.shape || config?.shape || 'SHAPE_HIGHMEM',
     runtimeId: raw.runtime || null,
-    workers: raw.hardware?.workers ?? null,
+    workers: raw.hardware?.workers ?? raw.hardware?.adaptiveWorkers ?? null,
     continueOnTestFailure: raw.continueOnTestFailure !== false,
     cancelRequested: Boolean(raw.cancelRequested),
     currentStage: Math.min(13, raw.state === 'RUNNING' ? completedCount + 1 : completedCount),
@@ -370,7 +381,7 @@ function summarizeRunForHistory(row, fullReport, config) {
     sha: row.sha,
     profile: row.profile || 'full',
     shape: fullReport?.hardware?.shape || config?.shape || 'SHAPE_HIGHMEM',
-    workers: fullReport?.hardware?.workers ?? null,
+    workers: fullReport?.hardware?.workers ?? fullReport?.hardware?.adaptiveWorkers ?? null,
     estimatedUnits,
     tests: row.tests || null,
     failedStages,
@@ -496,6 +507,8 @@ export function createDashboardApiHandler(deps = {}) {
     terminateRuntime: deps.terminateRuntime || terminateRuntime,
     hasStoredCredentials: deps.hasStoredCredentials || hasStoredCredentials,
     verifyStoredCredentialsReadable: deps.verifyStoredCredentialsReadable || verifyStoredCredentialsReadable,
+    isDefaultAuthHelpers: !deps.hasStoredCredentials && !deps.verifyStoredCredentialsReadable,
+    automationHome: deps.automationHome || process.env.REPX_AUTOMATION_HOME || automationHome,
     load: deps.load || load,
     save: deps.save || save,
     screenRepository: deps.screenRepository || screenRepository,
@@ -510,6 +523,7 @@ export function createDashboardApiHandler(deps = {}) {
     verifyRelease: deps.verifyRelease || verifyRelease,
     queueSnapshot: deps.queueSnapshot || (() => ({ active: 0, waiting: 0, jobs: [] })),
     sampleLoad: deps.sampleLoad || (async () => null),
+    isDefaultSampleLoad: !deps.sampleLoad || deps.sampleLoad === defaultSampleLoad,
     identity: deps.identity || (() => ({ version: RELEASE_VERSION, expectedTests: 0, digest: '' })),
     csrfToken: deps.csrfToken,
   };
@@ -634,7 +648,7 @@ export function createDashboardApiHandler(deps = {}) {
   }
 
   let overviewCache = null;
-  const OVERVIEW_CACHE_TTL_MS = 10000;
+  const OVERVIEW_CACHE_TTL_MS = 5000;
 
   function readOverviewRepoFast(repoPath) {
     if (!repoPath) return formatRepoScreening(null, null);
@@ -709,26 +723,50 @@ export function createDashboardApiHandler(deps = {}) {
     try {
       if (req.method === 'GET' && pathname === '/api/autopilot/overview') {
         const st = api.status();
-        const auth = summarizeAuth(st, api);
         const hook = safeHookSummary(st.hooks || api.inspectHooks());
         const forceRefresh = urlObj.searchParams.get('refresh') === '1';
         const nowMs = Date.now();
+        const canUseCache = !api.hasCustomRepoInspect && api.isDefaultSampleLoad;
+        const accountStamp = api.isDefaultAuthHelpers ? readAccountStamp(api.automationHome) : null;
+        const connChecked = st.connection?.checked || null;
+        let auth;
         let repoInfo;
         let wtList;
-        if (!api.hasCustomRepoInspect && !forceRefresh && overviewCache && overviewCache.repo === (st.repo || null) && nowMs - overviewCache.at < OVERVIEW_CACHE_TTL_MS) {
+        let localQueue;
+        if (canUseCache && !forceRefresh && overviewCache && overviewCache.repo === (st.repo || null) && nowMs - overviewCache.at < OVERVIEW_CACHE_TTL_MS) {
           repoInfo = overviewCache.repoInfo;
           wtList = overviewCache.wtList;
+          localQueue = overviewCache.localQueue;
+          if (api.isDefaultAuthHelpers && overviewCache.auth && overviewCache.authAccountStamp === accountStamp && overviewCache.connChecked === connChecked) {
+            auth = overviewCache.auth;
+          } else {
+            auth = summarizeAuth(st, api);
+            if (api.isDefaultAuthHelpers) {
+              overviewCache.auth = auth;
+              overviewCache.authAccountStamp = accountStamp;
+              overviewCache.connChecked = connChecked;
+            }
+          }
         } else {
+          const localQueuePromise = readLocalQueueSummary();
+          auth = summarizeAuth(st, api);
           repoInfo = readOverviewRepoFast(st.repo);
           wtList = st.repo ? formatWorktrees(api.listRepoWorktrees(st, { fast: true })) : [];
-          if (!api.hasCustomRepoInspect) {
-            overviewCache = { repo: st.repo || null, at: nowMs, repoInfo, wtList };
+          localQueue = await localQueuePromise;
+          if (canUseCache) {
+            overviewCache = {
+              repo: st.repo || null,
+              at: Date.now(),
+              repoInfo,
+              wtList,
+              localQueue,
+              ...(api.isDefaultAuthHelpers ? { auth, authAccountStamp: accountStamp, connChecked } : {}),
+            };
           }
         }
         const budget = formatBudgetForUi(st.budget, st);
         const latestNormalized = normalizeJobForUi(st.latest, st);
         const activeJob = st.active || st.latest?.state === 'RUNNING' ? latestNormalized : null;
-        const localQueue = await readLocalQueueSummary();
         send(200, sanitizePayload({
           ok: true,
           timestamp: new Date().toISOString(),
@@ -816,6 +854,7 @@ export function createDashboardApiHandler(deps = {}) {
           // Local queue optional
         }
 
+        const budgetInfo = formatBudgetForUi(st.budget, st);
         send(200, sanitizePayload({
           ok: true,
           runs,
@@ -826,6 +865,8 @@ export function createDashboardApiHandler(deps = {}) {
             avgDurationSeconds: durCount ? Math.round((durSum / durCount) * 100) / 100 : null,
             peakDurationSeconds: peakDur,
             totalEstimatedUnits: Math.round(totalEstUnits * 1e6) / 1e6,
+            budgetAllocatedUnits: budgetInfo.allocatedUnits,
+            budgetConfiguredUnits: budgetInfo.configuredUnits,
             shapesUsed,
             localSummary,
           },

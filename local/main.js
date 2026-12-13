@@ -89,33 +89,43 @@ function setOnline(ok,detail){
 }
 async function ensureSession(force=false){
  if(csrfToken&&!force)return csrfToken;
- const s=await get('/api/session');
- csrfToken=s.csrfToken||null;
- setOnline(true);
- return csrfToken;
+ try{
+  const s=await get('/api/session');
+  csrfToken=s.csrfToken||null;
+  setOnline(true);
+  return csrfToken;
+ }catch(e){
+  if(!e.status)setOnline(false,e.message);
+  throw e;
+ }
 }
 async function post(path,body={}){
- let token=await ensureSession();
- const send=t=>fetch(path,{
-  method:'POST',
-  headers:{'X-RepX-Monitor':'1','X-RepX-CSRF':t||'','Content-Type':'application/json'},
-  body:JSON.stringify(body),
-  signal:AbortSignal.timeout(30000),
-  cache:'no-store'
- });
- let reply=await send(token);
- if(reply.status===403){
-  token=await ensureSession(true);
-  reply=await send(token);
+ try{
+  let token=await ensureSession();
+  const send=t=>fetch(path,{
+   method:'POST',
+   headers:{'X-RepX-Monitor':'1','X-RepX-CSRF':t||'','Content-Type':'application/json'},
+   body:JSON.stringify(body),
+   signal:AbortSignal.timeout(30000),
+   cache:'no-store'
+  });
+  let reply=await send(token);
+  if(reply.status===403){
+   token=await ensureSession(true);
+   reply=await send(token);
+  }
+  let data=null;
+  try{data=await reply.json()}catch{}
+  if(!reply.ok){
+   const err=Error(data?.error||data?.message||'Request failed ('+reply.status+')');
+   err.status=reply.status;err.payload=data;throw err;
+  }
+  setOnline(true);
+  return data;
+ }catch(e){
+  if(!e.status)setOnline(false,e.message);
+  throw e;
  }
- let data=null;
- try{data=await reply.json()}catch{}
- if(!reply.ok){
-  const err=Error(data?.error||data?.message||'Request failed ('+reply.status+')');
-  err.status=reply.status;err.payload=data;throw err;
- }
- setOnline(true);
- return data;
 }
 async function copyText(text,msgEl,okMsg){
  try{
@@ -657,8 +667,10 @@ function renderColab(data){
  by('cbConfigUnits').textContent=uTotal>0?Math.max(0,uTotal-uAlloc).toFixed(3)+' / '+uTotal+' remaining':'Not set';
  by('cbDailyUsed').textContent=budget.dailyLimit?Number(budget.dailyReserved||0).toFixed(3)+' / '+budget.dailyLimit+' UTC':'Not set';
 
- by('cbActiveRes').textContent=budget.activeReservation?budget.activeReservation.amount+' units ('+fmtDate(budget.activeReservation.at)+')':'None';
- by('cbLastShutdown').textContent=budget.lastConfirmedShutdown?(budget.lastConfirmedShutdown.runtime+' at '+fmtDate(budget.lastConfirmedShutdown.at)):'None recorded';
+ const activeRes=budget.activeReservation;
+ by('cbActiveRes').textContent=activeRes?(activeRes.estimatedUnits??activeRes.amount??'—')+' units ('+fmtDate(activeRes.startedAt||activeRes.at)+')':'None';
+ const shutdown=budget.lastConfirmedShutdown;
+ by('cbLastShutdown').textContent=shutdown?(shutdown.runtimeId||shutdown.runtime||'runtime')+' at '+fmtDate(shutdown.confirmedAt||shutdown.at):'None recorded';
  by('cbUsageBasis').textContent=budget.usageBasis||'estimated_from_duration';
  by('cbFailedCleanups').textContent=budget.failedCleanups?.length?budget.failedCleanups.map(f=>f.runtimeId||JSON.stringify(f)).join(', '):'None';
 
@@ -750,39 +762,63 @@ function renderRepo(data){
   }
  }
 
+ renderRepoWorktrees();
+}
+
+function renderRepoWorktrees(){
  const wtBox=by('rpWorktreeList');
  wtBox.replaceChildren();
- const wts=data.worktrees||[];
- if(!wts.length){
-  wtBox.append(el('p','emptyNote','No additional git worktrees discovered.'));
- }else{
-  for(const wt of wts){
-   const r=el('div','rowCard');
-   const hd=el('div','rowHead');
-   hd.append(
-    el('span','rowTitle mono',wt.path),
-    el('span',badgeClass(wt.verified?'VERIFIED':'WARN'),wt.isMain?'PRIMARY':(wt.trusted?(wt.verified?'TRUSTED':'INVALID'):'UNTRUSTED'))
-   );
-   r.append(hd,el('span','small mono',(wt.branch||'detached')+' @ '+(wt.sha?wt.sha.slice(0,12):'—')+' · '+(wt.clean===true?'clean':wt.clean===false?'dirty':'untrusted (not screened)')));
-   if(wt.error)r.append(el('span','small cRed',wt.error));
-   const acts=el('div','btnGroup');
-   if(!wt.isMain&&wt.trusted){
-    const chkBtn=el('button','btn btnSm btnPrimary','Run Check');
-    chkBtn.type='button';chkBtn.disabled=!wt.clean;
-    chkBtn.onclick=()=>triggerCheck({worktree:wt.path},chkBtn,by('rpActionMsg'));
-    const rmBtn=el('button','btn btnSm btnDanger','Remove');
-    rmBtn.type='button';
-    rmBtn.onclick=()=>manageWorktree('remove',wt.path,rmBtn);
-    acts.append(chkBtn,rmBtn);
-   }else if(!wt.isMain){
-    const addBtn=el('button','btn btnSm','Trust Worktree');
-    addBtn.type='button';
-    addBtn.onclick=()=>manageWorktree('add',wt.path,addBtn);
-    acts.append(addBtn);
-   }
-   if(acts.children.length)r.append(acts);
-   wtBox.append(r);
+ const allWts=state.repo?.worktrees||[];
+ const search=(by('rpWtSearch')?.value||'').trim().toLowerCase();
+ const filter=by('rpWtFilter')?.value||'all';
+ const sortBy=by('rpWtSort')?.value||'trusted';
+
+ let list=allWts.filter(wt=>{
+  if(filter==='trusted'&&!wt.trusted&&!wt.isMain)return false;
+  if(filter==='untrusted'&&(wt.trusted||wt.isMain))return false;
+  if(!search)return true;
+  return ((wt.path||'')+' '+(wt.branch||'')+' '+(wt.sha||'')).toLowerCase().includes(search);
+ });
+
+ list=[...list].sort((a,b)=>{
+  if(sortBy==='trusted'){
+   const ra=a.isMain?0:a.trusted?1:2,rb=b.isMain?0:b.trusted?1:2;
+   if(ra!==rb)return ra-rb;
   }
+  return String(a.path||'').localeCompare(String(b.path||''));
+ });
+
+ if(by('rpWtCount'))by('rpWtCount').textContent=list.length+' of '+allWts.length+' worktrees';
+ if(!list.length){
+  wtBox.append(el('p','emptyNote',allWts.length?'No worktrees match current search or filter.':'No additional git worktrees discovered.'));
+  return;
+ }
+ for(const wt of list){
+  const r=el('div','rowCard');
+  const hd=el('div','rowHead');
+  hd.append(
+   el('span','rowTitle mono',wt.path),
+   el('span',badgeClass(wt.verified?'VERIFIED':'WARN'),wt.isMain?'PRIMARY':(wt.trusted?(wt.verified?'TRUSTED':'INVALID'):'UNTRUSTED'))
+  );
+  r.append(hd,el('span','small mono',(wt.branch||'detached')+' @ '+(wt.sha?wt.sha.slice(0,12):'—')+' · '+(wt.clean===true?'clean':wt.clean===false?'dirty':'untrusted (not screened)')));
+  if(wt.error)r.append(el('span','small cRed',wt.error));
+  const acts=el('div','btnGroup');
+  if(!wt.isMain&&wt.trusted){
+   const chkBtn=el('button','btn btnSm btnPrimary','Run Check');
+   chkBtn.type='button';chkBtn.disabled=!wt.clean;
+   chkBtn.onclick=()=>triggerCheck({worktree:wt.path},chkBtn,by('rpActionMsg'));
+   const rmBtn=el('button','btn btnSm btnDanger','Remove');
+   rmBtn.type='button';
+   rmBtn.onclick=()=>manageWorktree('remove',wt.path,rmBtn);
+   acts.append(chkBtn,rmBtn);
+  }else if(!wt.isMain){
+   const addBtn=el('button','btn btnSm','Trust Worktree');
+   addBtn.type='button';
+   addBtn.onclick=()=>manageWorktree('add',wt.path,addBtn);
+   acts.append(addBtn);
+  }
+  if(acts.children.length)r.append(acts);
+  wtBox.append(r);
  }
 }
 
@@ -925,10 +961,13 @@ function renderHistory(data){
  if(!runs.length){
   resBox.append(el('p','emptyNote','No resource usage recorded yet.'));
  }else{
+  const bAlloc=an.budgetAllocatedUnits??state.overview?.budget?.allocatedUnits;
+  const bConf=an.budgetConfiguredUnits??state.overview?.budget?.configuredUnits;
   const items=[
    ['Avg duration',Number.isFinite(an.avgDurationSeconds)?fmtDuration(an.avgDurationSeconds):'—'],
    ['Peak duration',Number.isFinite(an.peakDurationSeconds)?fmtDuration(an.peakDurationSeconds):'—'],
-   ['Est. total units',Number.isFinite(an.totalEstimatedUnits)?an.totalEstimatedUnits.toFixed(3)+' units':'—'],
+   ['Est. stage units',Number.isFinite(an.totalEstimatedUnits)?an.totalEstimatedUnits.toFixed(3)+' units':'—'],
+   ['Budget ledger',Number.isFinite(bAlloc)&&Number.isFinite(bConf)&&bConf>0?bAlloc.toFixed(3)+' / '+bConf+' units':'—'],
    ['CPU shapes',Object.entries(an.shapesUsed||{}).map(([k,v])=>k+' ('+v+')').join(', ')||'—']
   ];
   for(const [k,v] of items){
@@ -1098,7 +1137,8 @@ function renderSettings(data){
  by('stHookStatus').className=badgeClass(h.installed?'INSTALLED':'WARN');
  by('stHookPath').textContent=h.path||'~/.gemini/config/hooks.json';
  by('stHookCmd').textContent=h.command||'—';
- by('stHookInstallBtn').disabled=Boolean(h.installed&&h.status==='installed');
+ by('stHookInstallBtn').textContent=(h.installed&&h.matchesCurrentInstall)?'Reinstall Hook':'Install Hook';
+ by('stHookInstallBtn').disabled=false;
  by('stHookRemoveBtn').disabled=!h.installed;
 
  by('stManifestBadge').textContent=m.verified?'VERIFIED':'FAILED';
@@ -1328,6 +1368,9 @@ function bindEvents(){
 
  by('rpRefreshBtn').onclick=loadRepo;
  by('rpCheckPrimaryBtn').onclick=()=>triggerCheck({worktree:''},by('rpCheckPrimaryBtn'),by('rpActionMsg'));
+ by('rpWtSearch').oninput=renderRepoWorktrees;
+ by('rpWtFilter').onchange=renderRepoWorktrees;
+ by('rpWtSort').onchange=renderRepoWorktrees;
  by('rpAddWtBtn').onclick=()=>{
   const p=by('rpAddWtPath').value.trim();
   if(!p){by('rpActionMsg').textContent='Enter a linked RepX-AI worktree path.';return}
@@ -1409,7 +1452,7 @@ if(hasBrowserDom){
 
 const identity=get('/api/package').then(data=>{
  by('version').textContent=data.version;
- if(by('brandVersion'))by('brandVersion').textContent='V'+String(data.version).split('-')[0];
+ if(by('brandVersion'))by('brandVersion').textContent='V'+String(data.version);
  return data;
 }).catch(()=>null);
 

@@ -80,6 +80,7 @@ import {
 import { authorize, callback, discover } from '../colab/discover.mjs';
 import { compareColabReceipt } from '../colab/report.mjs';
 import { localServer } from '../local/server.mjs';
+import { sanitizePayload } from '../local/dashboard-api.mjs';
 import { RELEASE_VERSION } from '../release-info.mjs';
 import {
   installFiles,
@@ -1366,4 +1367,172 @@ test('[MOCKED] 34 auto-push off: blocks UI/settings auto-push enabling, protecte
     assert.throws(() => pushChecked(repo, { ...s, branch }, true, 'feature', () => true, stubOrigin), /protected|detached|unapproved/i);
   }
   assert.throws(() => pushChecked(repo, s, true, 'feature', () => false, stubOrigin), /GitHub Actions must be disabled/);
+});
+
+test('[MOCKED] 35 dashboard telemetry & cache regressions: preserves boolean hook.installed, lastConfirmedShutdown.runtimeId, adaptiveWorkers, and serves cached /overview < 100ms', async t => {
+  // 1. sanitizePayload keeps boolean hook.installed while stripping OAuth installed object
+  const sanitized = sanitizePayload({
+    hook: { installed: true, status: 'installed' },
+    oauthDoc: { installed: { client_id: 'cid-secret', client_secret: 'GOCSPX-secret' } },
+  });
+  assert.equal(sanitized.hook.installed, true);
+  assert.equal(sanitized.oauthDoc.installed, undefined);
+
+  // 2. Real overviewCache path (no custom load/screenRepository overrides) against a clean repo fixture
+  const repo = createCleanRepxFixture(t);
+  const jobId = 'f961367a-2b73-4c68-9882-2db00e1f436a';
+  const shutdown = {
+    runtimeId: 'studio-04ff3246-e3c7-4cd1-9efc-c06494a9a1c8',
+    confirmedAt: '2026-12-13T01:15:07.463Z',
+    durationSeconds: 690.73,
+    estimatedUnits: 0.049886,
+  };
+  const jobRecord = {
+    id: jobId,
+    state: VERDICTS.PASS,
+    status: 'All stages and reported tests passed',
+    started: '2026-12-13T01:03:22.652Z',
+    finished: '2026-12-13T01:15:07.933Z',
+    seconds: 609.08,
+    branch: 'fix/colab-verification-failures',
+    sha: git(repo, ['rev-parse', 'HEAD']),
+    profile: 'full',
+    hardware: { shape: 'SHAPE_HIGHMEM', adaptiveWorkers: 4 },
+    tests: { total: 3125, passed: 3125, failed: 0, skipped: 0, todo: 0, success: true },
+    delivery: 'report only',
+  };
+
+  const srv = localServer({
+    queue: () => ({ active: 0, waiting: 1, jobs: [] }),
+    apiDeps: {
+      status: () => ({
+        enabled: true,
+        push: 'off',
+        repo,
+        profile: 'full',
+        shape: 'SHAPE_HIGHMEM',
+        rate: 0.26,
+        budget: { ...getBudgetSummary({ units: 10, daily: 0.5, rate: 0.26 }), lastConfirmedShutdown: shutdown },
+        hooks: { installed: true, matchesCurrentInstall: true, hooksPath: 'hooks.json', otherStudioHooks: [] },
+        connection: { checked: '2026-12-13T01:15:07Z', shapes: ['SHAPE_HIGHMEM'] },
+        latest: jobRecord,
+      }),
+      hasStoredCredentials: () => true,
+      verifyStoredCredentialsReadable: () => ({ ok: true, clientId: '123.apps.googleusercontent.com' }),
+      listJobHistory: () => [jobRecord],
+      getJobReport: id => (id === jobId ? jobRecord : null),
+      verifyRelease: async () => ({ version: RELEASE_VERSION, files: 294 }),
+    },
+  });
+
+  await new Promise(resolveListen => srv.listen(0, '127.0.0.1', resolveListen));
+  t.after(() => { srv.closeAllConnections(); srv.close(); });
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  const hdr = { 'X-RepX-Monitor': '1' };
+
+  // Cold /overview populates cache
+  const cold = await (await fetch(base + '/api/autopilot/overview', { headers: hdr })).json();
+  assert.equal(cold.hook.installed, true);
+  assert.equal(cold.budget.lastConfirmedShutdown.runtimeId, shutdown.runtimeId);
+  assert.equal(cold.budget.lastConfirmedShutdown.confirmedAt, shutdown.confirmedAt);
+  assert.equal(cold.latest.workers, 4);
+
+  // Cached /overview must resolve in < 100ms
+  const t0 = performance.now();
+  const cached = await (await fetch(base + '/api/autopilot/overview', { headers: hdr })).json();
+  const elapsedMs = performance.now() - t0;
+  assert.ok(elapsedMs < 100, `Expected cached /api/autopilot/overview < 100ms, got ${elapsedMs.toFixed(2)}ms`);
+  assert.equal(cached.hook.installed, true);
+  assert.equal(cached.latest.workers, 4);
+
+  // Settings, Colab, and History endpoints reflect the same regression fixes
+  const settings = await (await fetch(base + '/api/autopilot/settings', { headers: hdr })).json();
+  assert.equal(settings.hooks.installed, true);
+
+  const colab = await (await fetch(base + '/api/autopilot/colab', { headers: hdr })).json();
+  assert.equal(colab.budget.lastConfirmedShutdown.runtimeId, shutdown.runtimeId);
+  assert.equal(colab.budget.lastConfirmedShutdown.confirmedAt, shutdown.confirmedAt);
+
+  const history = await (await fetch(base + '/api/autopilot/history', { headers: hdr })).json();
+  assert.equal(history.runs[0].workers, 4);
+});
+
+test('[MOCKED] 36 auth overview cache & account.json stamp invalidation: caches default auth status while invalidating on account.json/connection change and running custom mocks dynamically', async t => {
+  const repo = createCleanRepxFixture(t);
+
+  // A. Custom injected auth mocks (isDefaultAuthHelpers=false) always run dynamically even when overviewCache hits
+  let hasCredCalls = 0;
+  let verifyCredCalls = 0;
+  let connChecked = '2026-12-13T01:00:00Z';
+  const mockSrv = localServer({
+    queue: () => ({ active: 0, waiting: 0, jobs: [] }),
+    apiDeps: {
+      status: () => ({
+        enabled: true,
+        push: 'off',
+        repo,
+        profile: 'full',
+        shape: 'SHAPE_HIGHMEM',
+        budget: getBudgetSummary({ units: 10, daily: 0.5, rate: 0.26 }),
+        hooks: { installed: true, matchesCurrentInstall: true, hooksPath: 'hooks.json', otherStudioHooks: [] },
+        connection: { checked: connChecked, shapes: ['SHAPE_HIGHMEM'] },
+      }),
+      hasStoredCredentials: () => {
+        hasCredCalls++;
+        return true;
+      },
+      verifyStoredCredentialsReadable: () => {
+        verifyCredCalls++;
+        return { ok: true, clientId: 'mock.apps.googleusercontent.com' };
+      },
+    },
+  });
+  await new Promise(resolveListen => mockSrv.listen(0, '127.0.0.1', resolveListen));
+  t.after(() => { mockSrv.closeAllConnections(); mockSrv.close(); });
+  const mockBase = `http://127.0.0.1:${mockSrv.address().port}`;
+  const hdr = { 'X-RepX-Monitor': '1' };
+
+  const m1 = await (await fetch(mockBase + '/api/autopilot/overview', { headers: hdr })).json();
+  const m2 = await (await fetch(mockBase + '/api/autopilot/overview', { headers: hdr })).json();
+  assert.equal(m1.auth.status, 'connected');
+  assert.equal(m2.auth.status, 'connected');
+  assert.equal(hasCredCalls, 2);
+  assert.equal(verifyCredCalls, 2);
+
+  // B. Default auth helpers (isDefaultAuthHelpers=true) cache non-secret auth status & invalidate on account.json / connection change
+  const home = makeTempDir(t, 'repx-auth-cache-home-');
+  const sha = git(repo, ['rev-parse', 'HEAD']);
+  writeFileSync(join(home, 'config.json'), JSON.stringify(makeConfig(repo, { baseline: `feat/reliability-fixture:${sha}` })));
+  writeFileSync(join(home, 'connection.json'), JSON.stringify({ checked: '2026-12-13T01:00:00Z', shapes: ['SHAPE_HIGHMEM'] }));
+
+  const subOut = runIsolatedSubprocess(
+    { REPX_AUTOMATION_HOME: home },
+    `import { writeFileSync } from 'node:fs';
+     import { join } from 'node:path';
+     import { localServer } from './local/server.mjs';
+     const srv = localServer({ queue: () => ({ active: 0, waiting: 0, jobs: [] }) });
+     await new Promise(ok => srv.listen(0, '127.0.0.1', ok));
+     const base = 'http://127.0.0.1:' + srv.address().port;
+     const hdr = { 'X-RepX-Monitor': '1' };
+     const cold = await (await fetch(base + '/api/autopilot/overview', { headers: hdr })).json();
+     const t0 = performance.now();
+     const cached = await (await fetch(base + '/api/autopilot/overview', { headers: hdr })).json();
+     const cachedMs = performance.now() - t0;
+     // Writing account.json changes readAccountStamp() and invalidates cached auth without returning secrets
+     writeFileSync(join(process.env.REPX_AUTOMATION_HOME, 'account.json'), JSON.stringify({ invalidDpapiBlob: 'secret-token-never-returned' }));
+     const afterAccount = await (await fetch(base + '/api/autopilot/overview', { headers: hdr })).json();
+     // Changing connection.checked invalidates connChecked even with same account.json stamp
+     writeFileSync(join(process.env.REPX_AUTOMATION_HOME, 'connection.json'), JSON.stringify({ checked: '2026-12-13T02:00:00Z', shapes: ['SHAPE_HIGHMEM', 'SHAPE_STANDARD'] }));
+     const afterConn = await (await fetch(base + '/api/autopilot/overview', { headers: hdr })).json();
+     srv.closeAllConnections();
+     srv.close();
+     console.log(JSON.stringify({ coldAuth: cold.auth, cachedAuth: cached.auth, cachedMs, afterAccountAuth: afterAccount.auth, afterConnAuth: afterConn.auth }));`
+  );
+  const res = JSON.parse(subOut);
+  assert.equal(res.coldAuth.status, 'missing');
+  assert.equal(res.cachedAuth.status, 'missing');
+  assert.ok(res.cachedMs < 100, `Expected cached auth /overview < 100ms, got ${res.cachedMs.toFixed(2)}ms`);
+  assert.notEqual(res.afterAccountAuth.status, 'missing');
+  assert.ok(!JSON.stringify(res.afterAccountAuth).includes('secret-token-never-returned'));
+  assert.equal(res.afterConnAuth.checkedAt, '2026-12-13T02:00:00Z');
 });

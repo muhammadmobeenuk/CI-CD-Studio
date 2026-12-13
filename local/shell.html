@@ -626,6 +626,7 @@
             <div class="eyebrow">ISOLATED GIT WORKTREES</div>
             <h2>Trusted worktrees</h2>
           </div>
+          <span class="small" id="rpWtCount">0 worktrees</span>
         </div>
         <div class="actionBar">
           <label class="fieldGrow">
@@ -633,6 +634,27 @@
             <input id="rpAddWtPath" type="text" placeholder="D:\WorkStation\RepX-AI-wt-...">
           </label>
           <button class="btn btnPrimary" id="rpAddWtBtn" type="button">Verify &amp; Add Worktree</button>
+        </div>
+        <div class="filterBar">
+          <label class="searchField">
+            <span class="sr">Search worktrees</span>
+            <input id="rpWtSearch" type="search" placeholder="Filter worktrees by path, branch, SHA…">
+          </label>
+          <label class="fieldInline">
+            <span>Trust</span>
+            <select id="rpWtFilter" aria-label="Filter worktrees">
+              <option value="all">All worktrees</option>
+              <option value="trusted">Primary &amp; trusted</option>
+              <option value="untrusted">Untrusted only</option>
+            </select>
+          </label>
+          <label class="fieldInline">
+            <span>Sort</span>
+            <select id="rpWtSort" aria-label="Sort worktrees">
+              <option value="trusted">Trusted first</option>
+              <option value="path">Path A–Z</option>
+            </select>
+          </label>
         </div>
         <div id="rpWorktreeList" class="stackList">
           <p class="emptyNote">No linked worktrees inspected yet.</p>
