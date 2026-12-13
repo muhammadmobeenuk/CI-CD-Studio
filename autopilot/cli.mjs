@@ -1,10 +1,11 @@
+import {brief} from './policy.mjs';
 import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { randomUUID } from 'node:crypto';
 import { access, connect, home, inspectAccount, load, save, terminateRuntime, verifyStoredCredentialsReadable } from './account.mjs';
-import { actionsOff, Blocked, identify, requireOk, screenRepository } from './source.mjs';
+import { Blocked, identify, requireOk, screenRepository } from './source.mjs';
 import { addTrustedWorktree, listRepoWorktrees, removeTrustedWorktree } from './worktrees.mjs';
 import { clearFailedCleanup, getBudgetSummary, reserve } from './budget.mjs';
 import { classifyError, ERROR_CODES, redactSensitive, StudioError, validateCredentialFile, VERDICTS } from './diagnostics.mjs';
@@ -37,6 +38,7 @@ export function parseCheckArgs(args) {
     else if (a.startsWith('--profile=')) opts.profile = a.slice(10);
     else if (a === '--continue-on-test-failure') opts.continueOnTestFailure = true;
     else if (a === '--no-continue-on-test-failure') opts.continueOnTestFailure = false;
+    else if (a === '--fresh') opts.fresh=true;
     else if (a === '--allow-detached') opts.allowDetached = true;
     else if (a === '--base' && args[i + 1]) opts.baseRef = args[++i];
     else if (a.startsWith('--base=')) opts.baseRef = a.slice(7);
@@ -66,9 +68,8 @@ async function setupWizard(mode) {
     if (mode === 'push') {
       const c = load('config.json');
       requireOk(c?.enabled, 'Connect first.');
-      const choice = await ask('Type FEATURE to push future clean passes on allowed feature branches, or OFF', 'OFF');
-      if (choice === 'FEATURE') requireOk(actionsOff(), 'GitHub Actions must be disabled first.');
-      c.push = choice === 'FEATURE' ? 'feature' : 'off';
+      c.push='off';
+      console.log('V19 verification is report only. Use the separate GitHub draft command for reviewed delivery.');
       save('config.json', c);
       console.log('Delivery:', c.push);
       return;
@@ -107,11 +108,15 @@ async function setupWizard(mode) {
       runtime: 'auto',
       push: 'off',
     };
-    reserve(c, null, new Date().toISOString().slice(0, 10));
+    reserve({...c,reserveMinutes:c.maxMinutes}, null, new Date().toISOString().slice(0, 10));
 
-    console.log(
-      'After new commits, Antigravity Stop will send the entire committed RepX archive to Google, execute npm scripts on a new CPU and remove that runtime. Review tracked secrets first. No auto-push. Estimates cannot cap Google billing. Do not proceed if setup requires paid access.'
-    );
+    const hook=inspectHooks();
+    requireOk(!hook.parseError && !hook.otherStudioHooks?.length && (!hook.installed||hook.matchesCurrentInstall),
+      'Resolve older or duplicate hooks in their original installation before setup.');
+    const automatic=(await ask('Type AUTO to verify new commits at Antigravity Stop, or MANUAL for explicit checks','MANUAL')).toUpperCase();
+    requireOk(['AUTO','MANUAL'].includes(automatic),'Choose AUTO or MANUAL.');
+    console.log('Checks send the entire committed RepX archive to Google, execute npm scripts on a new runtime and remove it. Review tracked secrets first. No auto-push. Estimates cannot cap Google billing.');
+    if(hook.installed && automatic==='MANUAL')console.log('Manual setup removes this installation’s Stop hook.');
     requireOk((await ask('Type CONNECT to authorize this workflow')) === 'CONNECT', 'Cancelled');
 
     const specs = await connect(file, { forbiddenRoots: [repo] });
@@ -119,7 +124,7 @@ async function setupWizard(mode) {
       specs.some(x => x.shape === shape) || (allowStandardFallback && specs.some(x => x.shape === 'SHAPE_STANDARD')),
       'CPU unavailable. Choose an eligible shape in setup.'
     );
-    manageHooks(true);
+    if(automatic==='AUTO'||hook.installed)manageHooks(automatic==='AUTO');
     save('config.json', c);
     save('latest.json', null);
     console.log('Connected. Restart Antigravity or open a new conversation. Use Check now to verify the current clean commit.');
@@ -235,7 +240,8 @@ export async function main(argv = process.argv.slice(2)) {
       console.log('{"decision":"stop"}');
       return;
     }
-    console.log(JSON.stringify(reply(await start(payload))));
+    const record=await start(payload);
+    console.log(JSON.stringify(record?.state==='PASS'?{decision:'stop'}:reply(record)));
     return;
   }
 
@@ -254,6 +260,12 @@ export async function main(argv = process.argv.slice(2)) {
   }
 
   let result;
+  if(mode==='brief'){
+    const record=getJobReport(rest[0]);
+    requireOk(record,'Unknown verification ID.');
+    console.log(brief(record));
+    return;
+  }
   if (mode === 'report') {
     const id = rest.find(x => !x.startsWith('--'));
     const asMd = rest.includes('--md');
@@ -271,9 +283,10 @@ export async function main(argv = process.argv.slice(2)) {
     const limit = limIdx >= 0 ? Number(rest[limIdx + 1]) : 50;
     result = listJobHistory(limit);
   } else if (mode === 'check') {
-    const opts = parseCheckArgs(rest);
+    const opts = parseCheckArgs(rest.filter(x=>x!=='--brief'));
     result = await start(null, true, opts);
     if (result?.state !== VERDICTS.PASS) process.exitCode = 1;
+    if(rest.includes('--brief')){console.log(brief(result));return}
   } else if (mode === 'cancel') {
     result = cancelActiveJob(rest.join(' ') || 'Cancelled from CLI');
   } else if (mode === 'cleanup') {

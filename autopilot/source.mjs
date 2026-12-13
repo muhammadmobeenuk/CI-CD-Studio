@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { openArchive } from './archive-reader.mjs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { planJob } from '../colab/cloud.mjs';
@@ -310,16 +311,21 @@ export function computeChangedFiles(repo, baseRef) {
 
 export function pack(repo, s, c, options = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'repx-export-'));
+  let reader, handedOff=false;
+  const dispose = () => {
+    reader?.close();
+    rmSync(dir, { recursive: true, force: true });
+  };
   try {
     const zip = join(dir, 'source.zip');
     git(repo, ['archive', '--format=zip', '-1', '-o', zip, s.sha]);
     requireOk(statSync(zip).size <= 512 * 1024 ** 2, 'Archive exceeds 512 MiB.', ERROR_CODES.UPLOAD_FAILED);
-    const bytes = readFileSync(zip);
+    const bytes = options.stream ? (reader=openArchive(zip)) : readFileSync(zip);
     const receipt = {
       schema: 1,
       repository: remote,
       commit: s.sha,
-      digest: createHash('sha256').update(bytes).digest('hex'),
+      digest: reader ? reader.digest() : createHash('sha256').update(bytes).digest('hex'),
     };
     const minutes = options.minutes ?? 9;
     const planOptions = {
@@ -329,9 +335,11 @@ export function pack(repo, s, c, options = {}) {
       units: c.units,
       ...(options.maxMinutes !== undefined ? { maxMinutes: options.maxMinutes } : {}),
     };
-    return { bytes, receipt, plan: planJob(receipt, planOptions, 0) };
+    const plan = planJob(receipt, planOptions, 0);
+    handedOff=Boolean(reader);
+    return { bytes, receipt, plan, ...(reader ? {dispose} : {}) };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    if (!handedOff) dispose();
   }
 }
 

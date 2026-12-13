@@ -43,7 +43,8 @@ export class CloudError extends Error {
 const check = (ok, message, details) => {
   if (!ok) throw new CloudError(message, details);
 };
-const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+import {gpuKey} from '../autopilot/policy.mjs';
+const hash = bytes => typeof bytes?.digest==='function' ? bytes.digest() : createHash('sha256').update(bytes).digest('hex');
 
 export function isValidRuntimeId(id) {
   return (
@@ -443,8 +444,8 @@ export async function getRuntimeConnection(send, token, runtimeId, options = {})
 
   const { name, runtimeSpec: s, connectionInfo: c } = info || {};
   check(
-    name === runtime && s?.variant === 'VARIANT_CPU' && s.accelerator === 'NONE',
-    'Select an existing CPU runtime',
+    name === runtime && (options.expectedGpu ? gpuKey(s)===options.expectedGpu : s?.variant === 'VARIANT_CPU' && s.accelerator === 'NONE'),
+    'Unexpected Colab runtime hardware',
     { code: 'MISSING_RUNTIME' }
   );
   check(c && c.url && c.token && Date.parse(c.expireTime) > Date.now() + 60000, 'Unexpected or expired runtime connection', {
@@ -477,7 +478,7 @@ export async function uploadArchiveChunked(send, token, runtimeId, filename, byt
   let startedUpload = false;
 
   const refreshConn = async () => {
-    const rt = await getRuntimeConnection(send, token, runtimeId, { signal: options.signal, preferRest: options.preferRest });
+    const rt = await getRuntimeConnection(send, token, runtimeId, { signal: options.signal, preferRest: options.preferRest, expectedGpu:options.expectedGpu });
     conn = rt.connectionInfo;
     return conn;
   };
@@ -821,6 +822,8 @@ RUN_HEX = ${JSON.stringify(ctx.runHex)}
 COMMIT = ${JSON.stringify(ctx.commit)}
 DIGEST = ${JSON.stringify(ctx.digest)}
 SHAPE = ${JSON.stringify(ctx.shape)}
+GPU = ${JSON.stringify(ctx.gpu || '')}
+WORKER_CAP = ${JSON.stringify(ctx.workers || 2)}
 TARGET = ${JSON.stringify(ctx.target)}
 PROFILE = ${JSON.stringify(ctx.profile)}
 ZIP_PATH = Path(${JSON.stringify(ctx.remoteZip)})
@@ -895,7 +898,7 @@ def run_cmd(cmd, cwd=None, timeout_sec=1500):
 `;
 }
 
-function buildStageScript(stageId, ctx) {
+export function buildStageScript(stageId, ctx) {
   const pre = pythonPreamble(ctx);
   switch (stageId) {
     case '01-preflight':
@@ -916,16 +919,20 @@ node_v = subprocess.check_output(['node', '--version'], env=ENV, text=True).stri
 npm_v = subprocess.check_output(['npm', '--version'], env=ENV, text=True).strip()
 py_v = platform.python_version()
 major = int(node_v.lstrip('v').split('.')[0])
-workers = min(4, max(2, cpus // 2)) if SHAPE == 'SHAPE_HIGHMEM' else 2
-ok = major >= 22 and disk_free_gb >= 1.5
-hw = dict(cpuCount=cpus, ramGb=mem_gb, diskFreeGb=disk_free_gb, os=platform.platform(), shape=SHAPE, adaptiveWorkers=workers)
+workers = max(1, min(WORKER_CAP, cpus // 2, int(max(0, (mem_gb or 0) - 4) // 4)))
+gpu_name = ''
+if GPU and shutil.which('nvidia-smi'):
+    probe = subprocess.run(['nvidia-smi', '--query-gpu=name', '--format=csv,noheader'], capture_output=True, text=True, timeout=15)
+    gpu_name = probe.stdout.strip()[:120] if probe.returncode == 0 else ''
+ok = major >= 22 and disk_free_gb >= 1.5 and (not GPU or bool(gpu_name))
+hw = dict(accelerator=gpu_name or "CPU", cpuCount=cpus, ramGb=mem_gb, diskFreeGb=disk_free_gb, os=platform.platform(), shape=SHAPE, adaptiveWorkers=workers)
 meta.update(node=node_v, npm=npm_v, python=py_v, hardware=hw)
 stage = dict(
     id='01-preflight', name='preflight', label='Environment Preflight', order=1,
     status='passed' if ok else 'failed', exitCode=0 if ok else 1,
     seconds=round(time.monotonic() - t0, 2),
     summary=f'Node {node_v}, npm {npm_v}, Python {py_v}, {cpus} CPUs, {mem_gb} GB RAM, {disk_free_gb} GB free, workers={workers}',
-    reason=None if ok else ('Node 22+ required' if major < 22 else 'Insufficient disk space in /content'),
+    reason=None if ok else ('Node 22+ required' if major < 22 else ('GPU unavailable' if GPU and not gpu_name else 'Insufficient disk space in /content')),
     details=hw,
 )
 upsert_stage(meta, stage)
@@ -996,11 +1003,20 @@ print(json.dumps(stage))
       return pre + `
 meta = load_meta()
 code, secs, out, timed_out = run_cmd(['npm', 'ci', '--include=dev', '--no-audit', '--no-fund'], timeout_sec=1500)
+gpu_task = 'not requested'
+if GPU and code == 0 and not timed_out:
+    scripts = json.loads((WORK_DIR / 'package.json').read_text()).get('scripts', {})
+    gpu_task = 'hardware probe only'
+    if 'verify:gpu' in scripts:
+        gpu_task = 'verify:gpu'
+        code, extra, output, timed_out = run_cmd(['npm', 'run', 'verify:gpu'], timeout_sec=900)
+        secs += extra
+        out += output
 status = 'timeout' if timed_out else ('passed' if code == 0 else 'failed')
 stage = dict(
     id='03-install', name='install', label='Install Dependencies', order=3,
     status=status, exitCode=code, seconds=secs,
-    summary='npm ci --include=dev succeeded' if code == 0 else f'npm ci failed with exit {code}',
+    summary=('Dependencies installed • '+gpu_task) if code == 0 else f'Install / {gpu_task} failed with exit {code}',
     reason=None if code == 0 else out[-1200:],
     details=dict(tail=out[-1200:]),
 )
@@ -1140,7 +1156,15 @@ if VITEST_JSON.is_file() and not VITEST_JSON.is_symlink() and VITEST_JSON.stat()
                     msgs = case.get('failureMessages') or []
                     dets = case.get('failureDetails') or []
                     raw_msg = redact(msgs[0] if msgs else 'failed')
+                    original_stack = raw_msg
                     d0 = dets[0] if dets and isinstance(dets[0], dict) else {}
+                    evidence = [d0.get('message'), d0.get('cause'), *msgs]
+                    useful = [redact(str(x)) for x in evidence if x and 'STACK_TRACE_ERROR' not in str(x).splitlines()[0]]
+                    if useful:
+                        raw_msg = useful[0]
+                    elif 'STACK_TRACE_ERROR' in raw_msg:
+                        frames = [line.strip() for line in raw_msg.splitlines() if rel_file in line]
+                        raw_msg = 'Cause unavailable in Vitest JSON. ' + ' '.join(frames[:1])
                     exp = d0.get('expected')
                     act = d0.get('actual')
                     if exp is None:
@@ -1150,7 +1174,7 @@ if VITEST_JSON.is_file() and not VITEST_JSON.is_symlink() and VITEST_JSON.stat()
                         m_a = re.search(r'(?:Received|Actual):\\s*(.+)', raw_msg)
                         if m_a: act = m_a.group(1)[:200]
                     diagnostics.append(dict(
-                        file=rel_file, test=tname, message=raw_msg[:600], stack=raw_msg[:1500],
+                        file=rel_file, test=tname, message=raw_msg[:600], stack=original_stack[:1500],
                         expected=redact(str(exp))[:200] if exp is not None else None,
                         actual=redact(str(act))[:200] if act is not None else None,
                         status='failed',
@@ -1171,16 +1195,19 @@ elif code != 0 or not counts or counts['failed'] > 0 or counts['skipped'] > 0 or
 else:
     status = 'passed'
 
+if not counts and not diagnostics:
+    hints = [s for s in out.splitlines() if re.search(r'Error|[Tt]imed out|Aborted|failed|SIG[A-Z]+',s)]
+    diagnostics.append(dict(file='',test='Vitest process',message=redact(('Exit '+str(code)+' • '+' '.join(hints[-5:]))[:600]),stack=None,status='failed'))
 meta['tests'] = counts
 meta['diagnostics'] = diagnostics[:30]
 meta['skippedTests'] = skipped_tests
 summary = (
     f"{counts['passed']}/{counts['total']} passed, {counts['failed']} failed, {counts['skipped']} skipped, {counts['todo']} todo"
-    if counts else f'Vitest JSON missing (exit {code})'
+    if counts else f'Vitest exited {code} without usable counts'
 )
 reason = None if status == 'passed' else (
     'Time limit exceeded' if timed_out else
-    (f"{counts['failed']} failed, {counts['skipped']} skipped, {counts['todo']} todo" if counts else out[-1000:])
+    (f"{counts['failed']} failed, {counts['skipped']} skipped, {counts['todo']} todo" if counts and counts['failed'] else out[-1000:])
 )
 stage = dict(
     id='07-test', name='test', label='Full Test Suite', order=7,
@@ -1454,7 +1481,7 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
   const session = runtime + '/sessions/s-' + randomUUID();
   const filename = 'studio-' + randomUUID() + '.zip';
 
-  const rtInfo = await getRuntimeConnection(send, token, runtimeId, { signal: options.signal, preferRest: options.preferRest });
+  const rtInfo = await getRuntimeConnection(send, token, runtimeId, { signal: options.signal, preferRest: options.preferRest, expectedGpu:options.expectedGpu });
   let conn = rtInfo.connectionInfo;
   const shape = options.shape || rtInfo.runtimeSpec?.shape || 'SHAPE_HIGHMEM';
 
@@ -1463,6 +1490,8 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
     commit: receipt.commit,
     digest: receipt.digest,
     shape,
+    gpu: options.expectedGpu || '',
+    workers: [1,2,3,4].includes(options.workerLimit)?options.workerLimit:2,
     target,
     profile,
     remoteZip: '/content/' + filename,
@@ -1496,7 +1525,7 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
   };
 
   const refreshConn = async () => {
-    const fresh = await getRuntimeConnection(send, token, runtimeId, { signal: options.signal, preferRest: options.preferRest });
+    const fresh = await getRuntimeConnection(send, token, runtimeId, { signal: options.signal, preferRest: options.preferRest, expectedGpu:options.expectedGpu });
     conn = fresh.connectionInfo;
     return conn;
   };
@@ -1530,6 +1559,9 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
 
     emitProgress('Uploading source archive');
     const up = await uploadArchiveChunked(send, token, runtimeId, filename, bytes, {
+      expectedGpu: options.expectedGpu,
+      timeoutMs:Math.min(600000,Math.max(1,overallDeadline-Date.now())),
+      chunkSize: options.chunkSize,
       connectionInfo: conn,
       signal: options.signal,
       preferRest: options.preferRest,

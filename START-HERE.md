@@ -1,3 +1,11 @@
+# RepX CI-CD Studio V19 · Cloud-first verification
+
+Read [V19.md](V19.md) first for installation, limits, Antigravity and GitHub. Use START.cmd for the dashboard and Verify-V19.cmd for Windows checks. This preview requires live acceptance on your account and workstation.
+
+---
+
+## Previous release reference
+
 # Studio V18.0.0-preview.4 • RepX AI and Google Colab
 For opt-in direct execution read V18.md. This preview shares monitor data with V17. Close V17 before launching it. Your existing manual notebook remains available.
 

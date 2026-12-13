@@ -36,7 +36,9 @@ export function reserve(c, ledger, day) {
   ) {
     throw new StudioError(ERROR_CODES.INSUFFICIENT_BUDGET, 'Check the unit budget.');
   }
-  const allowance = c.rate * 15 / 60 * 1.2;
+  const minutes = c.reserveMinutes ?? 15;
+  if (!Number.isSafeInteger(minutes) || minutes<1 || minutes>180) throw new StudioError(ERROR_CODES.INSUFFICIENT_BUDGET,'Invalid runtime duration.');
+  const allowance = Math.ceil(c.rate * minutes / 60 * 1.2 * 1e6) / 1e6;
   const sameAllocation = ledger && ledger.allocation === c.allocation;
   const allocated = sameAllocation ? (ledger.allocated ?? 0) : 0;
   if (!Number.isFinite(allocated) || allocated < 0 || allocated + allowance > c.units) {
@@ -220,7 +222,7 @@ export function reserveRun(config, jobId, options = {}) {
       day,
       estimatedUnits: reserveDelta,
       actualDurationSeconds: 0,
-      note: 'Preliminary run reservation (15m slice with 20% buffer)',
+      note: 'Preliminary run reservation with 20% buffer',
     });
 
     if (options.store) {

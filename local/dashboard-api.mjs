@@ -1,3 +1,4 @@
+import {brief,gpuKey} from '../autopilot/policy.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -309,12 +310,13 @@ function normalizeJobForUi(raw, config) {
   for (const f of failures) if (f?.file) filesSet.add(f.file);
   for (const s of skippedTests) if (s?.file) filesSet.add(s.file);
 
-  const rate = Number(config?.rate || 0);
-  const estimatedUnits = Number.isFinite(durationSeconds) && rate > 0
+  const rate = Number(raw.plan?.rate || config?.rate || 0);
+  const estimatedUnits = Number.isFinite(raw.estimatedUnits) ? raw.estimatedUnits : Number.isFinite(durationSeconds) && rate > 0
     ? Math.round((rate * durationSeconds / 3600) * 1e6) / 1e6
     : null;
 
   return {
+    brief:brief(raw),plan:raw.plan,reused:raw.reused===true,
     id: raw.id || null,
     state: raw.state || 'UNKNOWN',
     status: raw.status || '',
@@ -329,7 +331,7 @@ function normalizeJobForUi(raw, config) {
     key: raw.key || null,
     repo: raw.worktree || raw.repo || config?.repo || null,
     profile: raw.profile || raw.target || config?.profile || 'full',
-    shape: raw.hardware?.shape || config?.shape || 'SHAPE_HIGHMEM',
+    shape: raw.hardware?.shape || raw.actualShape || raw.plan?.shape || config?.shape || 'SHAPE_HIGHMEM',
     runtimeId: raw.runtime || null,
     workers: raw.hardware?.workers ?? raw.hardware?.adaptiveWorkers ?? null,
     continueOnTestFailure: raw.continueOnTestFailure !== false,
@@ -366,8 +368,8 @@ function summarizeRunForHistory(row, fullReport, config) {
     : row.started && row.finished
       ? Math.max(0, Math.round(((Date.parse(row.finished) - Date.parse(row.started)) / 1000) * 100) / 100)
       : null;
-  const rate = Number(config?.rate || 0);
-  const estimatedUnits = Number.isFinite(durationSeconds) && rate > 0
+  const rate = Number(fullReport?.plan?.rate || config?.rate || 0);
+  const estimatedUnits = Number.isFinite(fullReport?.estimatedUnits) ? fullReport.estimatedUnits : Number.isFinite(durationSeconds) && rate > 0
     ? Math.round((rate * durationSeconds / 3600) * 1e6) / 1e6
     : null;
   return {
@@ -546,6 +548,7 @@ export function createDashboardApiHandler(deps = {}) {
   }
 
   async function buildColabPayload(live = false) {
+    let gpuOptions=[];
     const st = api.status();
     const auth = summarizeAuth(st, api);
     const budget = formatBudgetForUi(st.budget, st);
@@ -559,6 +562,7 @@ export function createDashboardApiHandler(deps = {}) {
       try {
         const token = await api.access();
         const acct = await api.inspectAccount(token);
+        gpuOptions=(acct.specs||[]).filter(s=>s.eligible===true).map(s=>gpuKey(s.key)).filter(Boolean);
         checkedAt = acct.checked || new Date().toISOString();
         tier = acct.subscription?.subscriptionTier || acct.subscription?.tier || tier;
         shapes = Array.isArray(acct.cpuShapes) ? acct.cpuShapes.map(s => s.shape) : shapes;
@@ -587,7 +591,7 @@ export function createDashboardApiHandler(deps = {}) {
 
     return sanitizePayload({
       ok: true,
-      live,
+      live,gpuOptions,
       connection: {
         status: auth.status,
         checkedAt,
@@ -636,6 +640,7 @@ export function createDashboardApiHandler(deps = {}) {
         daily: st.daily ?? null,
         maxMinutes: st.maxMinutes ?? 60,
         timeoutMinutes: st.maxMinutes ?? 60,
+        compute:st.compute,workerLimit:st.workerLimit,reuse:st.reuse,
         shape: st.shape || 'SHAPE_HIGHMEM',
         continueOnTestFailure: st.continueOnTestFailure !== false,
         allowStandardFallback: st.allowStandardFallback !== false,
@@ -777,6 +782,7 @@ export function createDashboardApiHandler(deps = {}) {
             push: 'off',
             profile: st.profile || 'full',
             repo: st.repo || '',
+            compute:st.compute,workerLimit:st.workerLimit,reuse:st.reuse,maxMinutes:st.maxMinutes,rate:st.rate,
             shape: st.shape || 'SHAPE_HIGHMEM',
           },
           auth,
@@ -937,6 +943,8 @@ export function createDashboardApiHandler(deps = {}) {
 
       if (pathname === '/api/autopilot/check') {
         const opts = {};
+        if(body.fresh===true)opts.fresh=true;
+        if(body.compute==='gpu')Object.assign(opts,{compute:'gpu',gpuKey:body.gpuKey,confirmGpu:body.confirmGpu===true,gpuRate:body.gpuRate});
         if (typeof body.worktree === 'string' && body.worktree.trim()) opts.worktree = body.worktree.trim();
         if (typeof body.profile === 'string' && ['quick', 'standard', 'full'].includes(body.profile)) {
           opts.profile = body.profile;
@@ -961,6 +969,7 @@ export function createDashboardApiHandler(deps = {}) {
             ok: true,
             started: true,
             finished: true,
+            reused:settledEarly.reused===true,
             jobId: settledEarly.id || null,
             state: settledEarly.state || 'FINISHED',
           }));

@@ -179,8 +179,18 @@ function navigate(){
  refreshActiveView();
 }
 
+function drawPlan(){
+ const a=state.overview?.automation||{},gpu=by('cloudGpu').value;
+ const high=a.compute==='high'||(a.compute==='auto'&&by('ovProfile').value!=='quick');
+ const rate=Number(gpu?by('cloudPrice').value:a.rate);
+ const minutes=a.maxMinutes||60;
+ by('cloudMode').textContent=gpu?'Colab GPU · '+gpu:'Colab CPU · '+(high?'High RAM':'Standard RAM');
+ by('cloudReserve').textContent=rate>0?'Reserve '+(Math.ceil(rate*minutes/60*1.2*1e6)/1e6)+' units · '+minutes+' min + 20%':'Set the hourly rate';
+ by('cloudPolicy').textContent='Up to '+(a.workerLimit||2)+' workers · '+(a.reuse===false?'Reuse off':'Full pass reuse for 6h');
+}
 function renderOverview(data){
  state.overview=data;
+ drawPlan();
  const a=data.automation||{},auth=data.auth||{},hook=data.hook||{},repo=data.repo||{},budget=data.budget||{},latest=data.latest||null,active=data.activeJob||null;
  const isRunning=Boolean(a.active||active?.state==='RUNNING');
  const liveTarget=active||latest;
@@ -243,7 +253,7 @@ function renderOverview(data){
  }
  if([...wtSelect.options].some(o=>o.value===prevWt))wtSelect.value=prevWt;
  if(a.profile&&!by('ovProfile').dataset.userEdited){
-  by('ovProfile').value=a.profile;
+  by('ovProfile').value=a.profile;drawPlan();
  }
  by('ovCheckBtn').disabled=isRunning||!a.enabled||Boolean(a.pending);
 
@@ -388,7 +398,7 @@ function renderLive(data){
  by('lvProgressBar').value=doneCount;
  by('lvStageSummary').textContent=doneCount+' / 13 completed';
 
- by('lvShape').textContent=job.shape||'—';
+ by('lvShape').textContent=[job.shape,job.hardware?.accelerator||job.plan?.accelerator].filter(Boolean).join(' · ')||'—';
  by('lvProfile').textContent=job.profile||'full';
  by('lvRuntimeId').textContent=job.runtimeId||'—';
  by('lvCommit').textContent=(job.branch||'—')+' @ '+(job.sha?job.sha.slice(0,12):'—');
@@ -426,6 +436,7 @@ function renderLive(data){
 }
 
 async function loadTestRun(jobId){
+ state.selectedJobId=jobId;state.selectedJobReport=null;by('tsCopyDiagBtn').disabled=true;
  if(!jobId){
   state.selectedJobReport=null;
   renderTestsView();
@@ -433,7 +444,7 @@ async function loadTestRun(jobId){
  }
  try{
   const res=await get('/api/autopilot/job/'+encodeURIComponent(jobId));
-  state.selectedJobId=jobId;
+  if(state.selectedJobId!==jobId)return;
   state.selectedJobReport=res.report;
   renderTestsView();
  }catch(e){
@@ -530,7 +541,7 @@ function renderTestsView(){
  by('tsTodo').textContent=t?String(t.todo):'—';
  by('tsTotalMeta').textContent=t?'Total '+t.total+' tests · Runner success: '+(t.success?'true':'false'):'Vitest counts were not produced (check earlier stages below).';
 
- const failedStages=(rpt.stages||[]).filter(s=>['failed','blocked'].includes(String(s.status).toLowerCase()));
+ const failedStages=(rpt.stages||[]).filter(s=>['failed','blocked','timeout','cancelled'].includes(String(s.status).toLowerCase()));
  by('tsStageNotes').textContent=failedStages.length?'Non-passing stages: '+failedStages.map(s=>s.name+' ('+s.status+')').join(', '):'';
 
  const warn=by('tsWarningBanner');
@@ -548,6 +559,10 @@ function renderTestsView(){
  const groupBy=by('tsGroupBy').value;
 
  const items=[];
+ if(rpt.errorCode||rpt.state==='BLOCKED'){
+  items.push({status:'failed',category:'setup',file:'Studio',test:rpt.errorCode||'Run blocked',
+   message:[rpt.status,rpt.remediation].filter(Boolean).join(' ')});
+ }
  for(const f of (rpt.failedAssertions||rpt.failures||[])){
   items.push({
    status:'failed',
@@ -566,7 +581,7 @@ function renderTestsView(){
   items.push({status:'skipped',category:'test',file,test,message:reason});
  }
  for(const s of (rpt.stages||[])){
-  if(s.status==='passed'||s.status==='failed'||s.status==='blocked'){
+  if(['passed','failed','blocked','timeout','cancelled'].includes(s.status)){
    items.push({status:s.status==='passed'?'passed':'failed',category:s.name,file:'stage:'+s.name,test:'Stage '+s.name,message:s.reason||('Status: '+s.status)});
   }
  }
@@ -1127,6 +1142,9 @@ function renderSettings(data){
  by('stRepo').value=c.repo||'';
  if(!by('stProfile').dataset.userEdited)by('stProfile').value=c.profile||'full';
  by('stUnits').value=c.units??'';
+ by('stWorkers').value=String(c.workerLimit||2);
+ by('stCompute').value=c.compute||'high';
+ by('stReuse').checked=c.reuse!==false;
  by('stRate').value=c.rate??'';
  by('stDaily').value=c.daily??'';
  by('stTimeoutMin').value=c.timeoutMinutes??60;
@@ -1152,11 +1170,23 @@ async function triggerCheck(opts={},btn=null,msgEl=null){
  if(btn)btn.disabled=true;
  if(msgEl)msgEl.textContent='Starting cloud verification…';
  try{
+  const extra={};
+  if(btn===by('ovCheckBtn')){
+   extra.fresh=by('cloudFresh').checked;
+   const gpuKey=by('cloudGpu').value,gpuRate=Number(by('cloudPrice').value);
+   if(gpuKey){
+    if(by('ovProfile').value==='quick'||!(gpuRate>0))throw Error('Select Standard or Full and enter the GPU rate.');
+    if(!confirm('Request '+gpuKey+' at '+gpuRate+' units/hour? '+by('cloudReserve').textContent+'. Actual Colab usage may differ.')){msgEl.textContent='Cancelled before allocation.';return}
+    Object.assign(extra,{compute:'gpu',gpuKey,gpuRate,confirmGpu:true});
+   }
+  }
   const res=await post('/api/autopilot/check',{
+   ...extra,
    profile:opts.profile||by('ovProfile')?.value||'full',
    worktree:opts.worktree!==undefined?opts.worktree:(by('ovWorktree')?.value||undefined)
   });
-  if(msgEl)msgEl.textContent='Verification started'+(res.jobId?' ('+res.jobId.slice(0,8)+')':'')+'. Tracking live stages…';
+  if(btn===by('ovCheckBtn')){by('cloudFresh').checked=false;by('cloudGpu').value='';by('cloudPrice').value='';drawPlan()}
+  if(msgEl)msgEl.textContent=res.reused?'Reused verified report '+res.jobId+' · no new runtime.':res.finished?'Verification '+res.state+' · see Test Results.':'Verification started'+(res.jobId?' ('+res.jobId.slice(0,8)+')':'')+'. Tracking live stages…';
   await Promise.allSettled([loadOverview(),loadLive()]);
  }catch(e){
   if(msgEl)msgEl.textContent=e.message;
@@ -1215,7 +1245,7 @@ async function loadHistory(loadLatestIntoTests=false){
   setOnline(true);
   renderHistory(d);
   if(loadLatestIntoTests&&d.runs?.length){
-   const target=state.selectedJobId&&d.runs.some(r=>r.id===state.selectedJobId)?state.selectedJobId:d.runs[0].id;
+   const target=state.selectedJobId&&d.runs.some(r=>r.id===state.selectedJobId)?state.selectedJobId:(d.runs.find(r=>r.tests)||d.runs[0]).id;
    await loadTestRun(target);
   }else if(currentView==='tests'){
    renderTestsView();
@@ -1280,7 +1310,18 @@ function refreshActiveView(){
 
 function bindEvents(){
  by('globalRetryBtn').onclick=()=>{ensureSession(true).catch(()=>{});refreshActiveView()};
- by('ovProfile').onchange=()=>{by('ovProfile').dataset.userEdited='1'};
+ by('ovProfile').onchange=()=>{by('ovProfile').dataset.userEdited='1';drawPlan()};
+ by('cloudGpu').onchange=drawPlan;
+ by('cloudPrice').oninput=drawPlan;
+ by('cloudHardware').onclick=async()=>{
+  const el=by('cloudGpu'),msg=by('cloudNotice'),btn=by('cloudHardware');
+  el.replaceChildren(new Option('Use CPU policy',''));drawPlan();btn.disabled=true;msg.textContent='Checking eligibility…';
+  try{
+   const data=await get('/api/autopilot/colab?live=1');
+   for(const key of data.gpuOptions||[])el.add(new Option(key,key));
+   msg.textContent=el.options.length>1?'Choose a GPU and use Check Now once.':data.liveError||data.error||'No eligible GPUs returned. Check your connection in Google Colab.';
+  }catch(e){msg.textContent=e.message}finally{btn.disabled=false}
+ };
  by('ovCheckBtn').onclick=()=>triggerCheck({},by('ovCheckBtn'),by('ovActionMsg'));
  by('ovTestColabBtn').onclick=async()=>{
   const btn=by('ovTestColabBtn'),msg=by('ovActionMsg');
@@ -1331,7 +1372,7 @@ function bindEvents(){
    skips?'Skipped:\n'+skips:'Skipped: none',
    'Inspect local report: node autopilot/cli.mjs report '+rpt.id
   ].join('\n');
-  copyText(summary,by('tsCopyStatus'),'Diagnostics copied for Antigravity.');
+  copyText(rpt.brief||summary,by('tsCopyStatus'),'Diagnostics copied for Antigravity.');
  };
 
  by('cbTestBtn').onclick=async()=>{
@@ -1390,6 +1431,7 @@ function bindEvents(){
   btn.disabled=true;msg.textContent='Saving settings…';
   try{
    const res=await post('/api/autopilot/settings',{
+    compute:by('stCompute').value,workerLimit:Number(by('stWorkers').value),reuse:by('stReuse').checked,
     profile:by('stProfile').value,
     units:Number(by('stUnits').value),
     rate:Number(by('stRate').value),

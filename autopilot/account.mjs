@@ -1,3 +1,4 @@
+import { gpuKey } from './policy.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
@@ -404,20 +405,30 @@ async function createRuntimeWithPolicy(specs, config, token, progress, send, opt
 
 export async function execute(job, config, token, progress = () => {}, send = fetch, run = runStagedJob, options = {}) {
   if (config.runtime !== 'auto') throw new StudioError(ERROR_CODES.UNSUPPORTED_API, 'Dedicated CPU required');
-  const specs = await eligible(token, send);
+  let specs;
+  if (config.gpuKey) {
+    const listed=await rpc(send,token,'list_runtime_specs',{},30000);
+    specs=(listed?.runtimeSpecs||[]).filter(s=>s?.eligible===true && gpuKey(s.key)===config.gpuKey).map(s=>s.key);
+    if(!specs.length) throw new StudioError(ERROR_CODES.MISSING_RUNTIME,'GPU no longer eligible. Refresh Colab inventory.');
+    config={...config,allowStandardFallback:false};
+  } else specs = await eligible(token, send);
   const allocated = await createRuntimeWithPolicy(specs, config, token, progress, send, options);
   const { id, name, spec } = allocated;
 
-  options.onRuntimeCreated?.({ runtimeId: id, name, shape: spec.shape, fallbackUsed: allocated.fallbackUsed });
+
 
   let primaryError = null;
   let result;
   try {
+    options.onRuntimeCreated?.({ runtimeId: id, name, shape: spec.shape, fallbackUsed: allocated.fallbackUsed });
     progress('Uploading and checking', id);
     if (run === runStagedJob) {
       result = await run(job, id, token, {
         send,
         shape: spec.shape,
+        expectedGpu: config.gpuKey || null,
+        workerLimit: config.workerLimit,
+        chunkSize: config.chunkMiB * 1048576 || undefined,
         profile: options.profile || 'full',
         maxMinutes: options.maxMinutes ?? config.maxMinutes ?? 60,
         continueOnTestFailure: options.continueOnTestFailure ?? config.continueOnTestFailure ?? true,
@@ -435,7 +446,7 @@ export async function execute(job, config, token, progress = () => {}, send = fe
 
   let cleanupError = null;
   try {
-    progress('Releasing runtime', id);
+    try { progress('Releasing runtime', id); } catch { /* Always attempt deletion. */ }
     if (options.verifyDelete) {
       await terminateRuntime(id, token, send, {
         maxVerifyChecks: options.maxVerifyChecks ?? 3,

@@ -17,8 +17,8 @@
           <path d="m9 10 8 8-8 8m11-1h8M20 11h8" fill="none" stroke="#0c2527" stroke-width="3.4"/>
         </svg>
         <div>
-          <div class="brandTitle">RepX Studio <small id="brandVersion">V18.5</small></div>
-          <div class="brandSub">Local Cloud Verification Console</div>
+          <div class="brandTitle">RepX Studio <small id="brandVersion">V19</small></div>
+          <div class="brandSub">Cloud verification console</div>
         </div>
       </div>
       <div class="mastRight">
@@ -144,7 +144,20 @@
             <a class="btn" id="ovOpenLiveBtn" href="#live" hidden>Open Live View</a>
           </div>
         </div>
-        <p class="statusLine" id="ovActionMsg" role="status" aria-live="polite"></p>
+        <section class="cloudPlan" aria-label="Cloud resources">
+          <div class="cloudLine"><strong id="cloudMode">Colab CPU</strong><span id="cloudReserve"></span><a href="#settings">Edit limits</a></div>
+          <div class="cloudLine"><span id="cloudPolicy"></span><label><input type="checkbox" id="cloudFresh"> Force a fresh run</label></div>
+          <details><summary>Use a GPU for this check</summary>
+            <p>For GPU-specific workloads. Studio probes NVIDIA hardware and runs verify:gpu when the project supplies it. Check the hourly rate in Colab first.</p>
+            <div class="cloudLine">
+              <button type="button" class="btn" id="cloudHardware">Find eligible GPUs</button>
+              <label>Runtime <select id="cloudGpu"><option value="">Use CPU policy</option></select></label>
+              <label>GPU units / hour <input type="number" id="cloudPrice" min="0.01" step="0.01" placeholder="Required"></label>
+            </div>
+            <p role="status" id="cloudNotice"></p>
+          </details>
+        </section>
+        <p class="statusLine" id="ovActionMsg"  role="status" aria-live="polite"></p>
 
         <div class="autoGrid">
           <div><small>Google access</small><strong id="autoAccount">Checking…</strong></div>
@@ -296,7 +309,7 @@
         </div>
 
         <div class="configStrip" id="lvConfigGrid">
-          <div><small>CPU Shape</small><strong id="lvShape">—</strong></div>
+          <div><small>Cloud runtime</small><strong id="lvShape">—</strong></div>
           <div><small>Profile</small><strong id="lvProfile">—</strong></div>
           <div><small>Runtime ID</small><strong class="mono" id="lvRuntimeId">—</strong></div>
           <div><small>Commit / Branch</small><strong class="mono" id="lvCommit">—</strong></div>
@@ -528,7 +541,7 @@
       <section class="card" id="cbRuntimesWrap">
         <div class="panelhead">
           <div>
-            <div class="eyebrow">DEDICATED CPU INVENTORY</div>
+            <div class="eyebrow">DEDICATED RUNTIME INVENTORY</div>
             <h2>Active Colab runtimes</h2>
           </div>
           <span class="small">Pre-existing non-Studio runtimes are strictly protected</span>
@@ -815,6 +828,15 @@
             </div>
           </div>
           <form id="stConfigForm" class="formGrid">
+            <div class="grid2Compact">
+              <label>Colab CPU policy<select id="stCompute">
+                <option value="auto">Auto · standard for Quick, high RAM otherwise</option>
+                <option value="standard">Standard RAM</option><option value="high">High RAM</option>
+              </select></label>
+              <label>Maximum cloud test workers<select id="stWorkers"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+            </div>
+            <label class="cloudLine"><input type="checkbox" id="stReuse"> Reuse matching full passes for six hours</label>
+            <small>Enter a conservative hourly rate covering every CPU shape you allow. Studio reserves the full time allowance plus 20%.</small>
             <label>
               <span>Trusted primary repository</span>
               <input id="stRepo" type="text" readonly>
@@ -945,7 +967,7 @@
     <section id="checks" class="card" hidden>
       <div class="eyebrow">WINDOWS &nbsp;/&nbsp; INSTALLATION</div>
       <h2>Workstation checks</h2>
-      <p>Run <b>Verify-V18.cmd</b> from this installation. Choose the generated <b>summary.json</b> below. Studio checks the release manifest and reconciles all four stages in this browser.</p>
+      <p>Run <b>Verify-V19.cmd</b> from this installation. Choose the generated <b>summary.json</b> below. Studio checks the release manifest and reconciles all four stages in this browser.</p>
       <label>Local report<input id="localReport" type="file" accept=".json"></label>
       <div class="checks" id="checkResults"></div>
       <output id="evidence" aria-live="polite">No report selected</output>

@@ -1,3 +1,11 @@
+# RepX CI-CD Studio V19 · Cloud-first verification
+
+Read [V19.md](V19.md) first for installation, limits, Antigravity and GitHub. Use START.cmd for the dashboard and Verify-V19.cmd for Windows checks. This preview requires live acceptance on your account and workstation.
+
+---
+
+## Previous release reference
+
 # V14.1 validation — offline, Node 22.16.0
 
 Baseline V14.0, 153 inherited tests. Final parallel and serial Node runs each passed 161/161, zero failures/skips. Eight added adversarial tests exercise cancellation SHA changes, wrong SHA evidence requests, duplicate/mismatched job IDs, ambiguous PR inventory, backwards clock cache revalidation, missing SHA log/cancellation denial, incomplete/ambiguous runner readiness, and no-overwrite archive publication. Existing isolation and cancellation test fixtures now supply actual SHA fields where required; existing assertions retained.
