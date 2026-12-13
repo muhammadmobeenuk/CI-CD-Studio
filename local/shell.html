@@ -9,19 +9,32 @@
 </head>
 <body>
   <a class="skip" href="#workspace">Skip to workspace</a>
-  <header class="mast">
+  <nav class="navRail" id="side" aria-label="Workspace"><small>Workspace</small><a data-tab="overview" href="#overview"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg><span>Overview</span></a>
+<a data-tab="live" href="#live"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.247 7.761a6 6 0 0 1 0 8.478"/><path d="M19.075 4.933a10 10 0 0 1 0 14.134"/><path d="M4.925 19.067a10 10 0 0 1 0-14.134"/><path d="M7.753 16.239a6 6 0 0 1 0-8.478"/><circle cx="12" cy="12" r="2"/></svg><span>Live verification</span><span class="navBadge" id="navLiveBadge" hidden>RUN</span></a>
+<a data-tab="tests" href="#tests"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg><span>Test results</span></a>
+<a data-tab="history" href="#history"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><span>Run history</span></a>
+<small>Delivery</small><a data-tab="repo" href="#repo"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></svg><span>Repository</span></a>
+<a data-tab="release" href="#release"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09"/><path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05"/></svg><span>Release center</span></a>
+<a data-tab="queue" href="#queue"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5h10"/><path d="M11 12h10"/><path d="M11 19h10"/><path d="M4 4h1v5"/><path d="M4 9h2"/><path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/></svg><span>Queue</span></a>
+<small>Infrastructure</small><a data-tab="colab" href="#colab"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z"/></svg><span>Google Colab</span></a>
+<a data-tab="manual-colab" href="#manual-colab"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6h4"/><path d="M2 10h4"/><path d="M2 14h4"/><path d="M2 18h4"/><rect width="16" height="20" x="4" y="2" rx="2"/><path d="M15 2v20"/><path d="M15 7h5"/><path d="M15 12h5"/><path d="M15 17h5"/></svg><span>Manual Colab</span></a>
+<a data-tab="checks" href="#checks"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 10 2 2 4-4"/><rect width="20" height="14" x="2" y="3" rx="2"/><path d="M12 17v4"/><path d="M8 21h8"/></svg><span>Workstation</span></a>
+<a data-tab="settings" href="#settings"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg><span>Cloud &amp; Automation</span></a>
+<footer><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span>Report only<br><small>Automatic push off</small></span></footer></nav><header class="mast">
     <div class="wrap top">
-      <div class="brand">
+      <button id="drawer" class="pIcon" aria-controls="side" aria-expanded="false" aria-label="Toggle navigation"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16"/><path d="M4 12h16"/><path d="M4 19h16"/></svg></button><div class="brand">
         <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden="true">
           <rect width="36" height="36" rx="10" fill="#56dbaf"/>
           <path d="m9 10 8 8-8 8m11-1h8M20 11h8" fill="none" stroke="#0c2527" stroke-width="3.4"/>
         </svg>
         <div>
-          <div class="brandTitle">RepX Studio <small id="brandVersion">V19.1</small></div>
-          <div class="brandSub">Cloud verification console</div>
+          <div class="brandTitle">RepX Studio <small id="brandVersion">V19.2</small></div>
+          <div id="pAccount">PROFILE192</div>
         </div>
       </div>
-      <div class="mastRight">
+      <button id="findPage" aria-label="Find a page" aria-keyshortcuts="Control+k Meta+k"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><span>Find a page</span><kbd>Ctrl K</kbd></button>
+<dialog id="pages" aria-label="Page finder"><div class="pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><input id="pageQuery" aria-label="Page name" placeholder="Where do you want to go?" autofocus><button class="pIcon" id="closePages" aria-label="Close"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button></div><div id="pageLinks"></div></dialog>
+<div class="mastRight">
         <a class="livePill" id="mastLiveBadge" href="#live" hidden>
           <span class="pulseDot" aria-hidden="true"></span>
           <span id="mastLiveText">Verification active</span>
@@ -32,13 +45,7 @@
   </header>
 
   <main class="wrap" id="workspace">
-    <div class="intro">
-      <div>
-        <div class="eyebrow">REPX AI &nbsp;/&nbsp; ANTIGRAVITY &amp; GOOGLE COLAB</div>
-        <h1>Cloud verification studio</h1>
-      </div>
-      <p class="introSub">Isolated Google Colab verification with local manifest integrity, UTC budget controls, and report-only delivery lock.</p>
-    </div>
+    <div class="intro"><div><div class="eyebrow" id="pGroup">WORKSPACE</div><h1 id="pTitle">Overview</h1></div><a class="btn" id="pShortcut" href="#settings"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>Settings</a></div>
 
     <div class="alertBanner alertDanger" id="globalAlert" role="alert" hidden>
       <div class="alertText">
@@ -48,52 +55,15 @@
       <button class="btn btnSm" id="globalRetryBtn" type="button">Retry connection</button>
     </div>
 
-    <nav class="navRail" aria-label="Workspace">
-      <a href="#overview" data-tab="overview">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-        <span>Overview</span>
-      </a>
-      <a href="#live" data-tab="live">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M10 8l6 4-6 4z"/></svg>
-        <span>Live</span>
-        <span class="navBadge" id="navLiveBadge" hidden>RUN</span>
-      </a>
-      <a href="#tests" data-tab="tests">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
-        <span>Test Results</span>
-      </a>
-      <a href="#colab" data-tab="colab">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18a5 5 0 0 1-1-10 7 7 0 0 1 13 2 4 4 0 0 1-1 8Z"/></svg>
-        <span>Google Colab</span>
-      </a>
-      <a href="#repo" data-tab="repo">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="9" r="3"/><path d="M6 9v6M9 6h5a4 4 0 0 1 4 4"/></svg>
-        <span>Repository</span>
-      </a>
-      <a href="#history" data-tab="history">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
-        <span>History</span>
-      </a>
-      <a href="#settings" data-tab="settings">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        <span>Cloud &amp; Automation</span>
-      </a>
-      <span class="navDivider" aria-hidden="true"></span>
-      <a href="#queue" data-tab="queue" class="navUtil">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6h20M2 12h11M2 18h11M17 11l6 4-6 4z"/></svg>
-        <span>Queue</span>
-      </a>
-      <a href="#manual-colab" data-tab="manual-colab" class="navUtil">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-        <span>Manual Colab</span>
-      </a>
-      <a href="#checks" data-tab="checks" class="navUtil">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6ZM8 12l3 3 5-6"/></svg>
-        <span>Workstation</span>
-      </a>
-    </nav>
+    
 
-    <!-- SCREEN A: OVERVIEW -->
+    <section class="view" id="release" hidden aria-label="Release center">
+<article class="card pHero"><div class="pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="18" r="3"/><circle cx="6" cy="6" r="3"/><path d="M13 6h3a2 2 0 0 1 2 2v7"/><line x1="6" x2="6" y1="9" y2="21"/></svg><h2>Primary checkout</h2><button class="btn" id="pRefresh"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>Refresh</button></div>
+<h3 id="pBranch"></h3><code id="pCommit"></code><p id="pClean"></p></article>
+<div class="pCharts"><article class="card"><div class="pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg><h2>Studio evidence</h2></div><p id="pProof"></p><div class="btnGroup"><button class="btn" id="pInspect" disabled>Inspect results</button><button class="btn btnPrimary" id="pPlan" disabled><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy plan command</button></div><p id="pMessage" role="status"></p>
+<p class="small">The read-only plan checks evidence freshness, remote branch tips and existing pull requests. Run it from the Studio folder.</p></article>
+<article class="card"><div class="pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg><h2>GitHub Actions</h2></div><p id="pCI" role="status">Look up Backend CI for this commit.</p><button class="btn" id="pLookup" disabled><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg>Check GitHub</button></article></div>
+<article class="card"><div class="pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><h2>Review path</h2></div><p>Temporary branch → expert → temporary release branch → main</p><p class="small">Required checks and reviews stay on GitHub. This view cannot push, merge or trigger a workflow.</p></article></section>
     <section id="overview" class="view" aria-label="Overview">
       <div class="alertBanner alertWarn" id="ovAlert" role="status" hidden>
         <div class="alertText">
@@ -104,9 +74,9 @@
       </div>
 
       <section class="auto" id="autoPanel" aria-label="Antigravity automation">
-        <div class="autoHead">
+        <svg class="pArt" viewBox="0 0 440 190" aria-hidden="true"><defs><pattern id="mesh192" patternUnits="userSpaceOnUse" width="56" height="28"><path d="M0 14 28 0 56 14 28 28Z" stroke="#77e6ec" opacity=".14" fill="none"/></pattern><linearGradient id="facet192" x2="1" y2="1"><stop stop-color="#54e7c1"/><stop offset="1" stop-color="#13577a"/></linearGradient></defs><path fill="url(#mesh192)" d="M0 0h440v190H0z"/><g fill="none" stroke="#60edce"><path d="m0 120 80-40 58 29 56-28m115 22 97-49 34 17M96 190l102-51m107-7 86 43 49-25"/><circle cx="138" cy="109" r="4"/><circle cx="406" cy="54" r="4"/><circle cx="391" cy="175" r="4"/></g><g transform="translate(168 68)" stroke="#8bf4e2" stroke-linejoin="round"><path fill="#0a3949" d="M0 41v17l82 41 82-41V41"/><path fill="url(#facet192)" d="M0 41 82 0 164 41 82 82Z"/><path d="M82 82v17m12-13 18-9m6-3 4-2" stroke-width="2"/></g><g transform="translate(168 40)" stroke="#8bf4e2" stroke-linejoin="round"><path fill="#0a3949" d="M0 41v17l82 41 82-41V41"/><path fill="url(#facet192)" d="M0 41 82 0 164 41 82 82Z"/><path d="M82 82v17m12-13 18-9m6-3 4-2" stroke-width="2"/></g><g transform="translate(168 12)" stroke="#8bf4e2" stroke-linejoin="round"><path fill="#0a3949" d="M0 41v17l82 41 82-41V41"/><path fill="url(#facet192)" d="M0 41 82 0 164 41 82 82Z"/><path d="M82 82v17m12-13 18-9m6-3 4-2" stroke-width="2"/></g><path d="m222 50 21 11 36-18" fill="none" stroke="#e4fffa" stroke-linecap="round" stroke-width="6"/></svg><div class="autoHead">
           <div>
-            <div class="eyebrow">ANTIGRAVITY &nbsp;/&nbsp; GOOGLE COLAB</div>
+            <div class="eyebrow">GOOGLE COLAB &nbsp; / &nbsp; VERIFICATION</div>
             <h2 id="autoTitle">Checking automation…</h2>
           </div>
           <div class="chipRow">
@@ -122,7 +92,7 @@
               <select id="ovProfile" aria-label="Verification profile">
                 <option value="full">Full (13 stages)</option>
                 <option value="standard">Standard</option>
-                <option value="quick">Quick</option>
+                <option value="quick">Quick · changed files</option>
               </select>
             </label>
             <label class="fieldCompact">
@@ -144,22 +114,22 @@
             <a class="btn" id="ovOpenLiveBtn" href="#live" hidden>Open Live View</a>
           </div>
         </div>
-        <section class="cloudPlan" aria-label="Cloud resources">
-          <div class="cloudLine"><strong id="cloudMode">Colab CPU</strong><span id="cloudReserve"></span><a href="#settings">Cloud &amp; Automation</a></div>
+        <details class="pAdvanced"><summary>Runtime, GPU and fresh verification</summary><section class="cloudPlan" aria-label="Cloud resources">
+          <p class="small">Quick selects tests from changes since the local origin/expert merge base or the previous commit. Use Full for release evidence.</p><div class="cloudLine"><strong id="cloudMode">Colab CPU</strong><span id="cloudReserve"></span><a href="#settings">Cloud &amp; Automation</a></div>
           <div class="cloudLine"><span id="cloudPolicy"></span><label><input type="checkbox" id="cloudFresh"> Force a fresh run</label></div>
           <details><summary>Use a GPU for this check</summary>
             <p>For GPU-specific workloads. Studio probes NVIDIA hardware and runs verify:gpu when the project supplies it. Check the hourly rate in Colab first.</p>
             <div class="cloudLine">
-              <button type="button" class="btn" id="cloudHardware">Find eligible GPUs</button>
+              <button type="button" class="btn" id="cloudHardware"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20v2"/><path d="M12 2v2"/><path d="M17 20v2"/><path d="M17 2v2"/><path d="M2 12h2"/><path d="M2 17h2"/><path d="M2 7h2"/><path d="M20 12h2"/><path d="M20 17h2"/><path d="M20 7h2"/><path d="M7 20v2"/><path d="M7 2v2"/><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="8" y="8" width="8" height="8" rx="1"/></svg>Find eligible GPUs</button>
               <label>Runtime <select id="cloudGpu"><option value="">Use CPU policy</option></select></label>
               <label>GPU units / hour <input type="number" id="cloudPrice" min="0.01" step="0.01" placeholder="Required"></label>
             </div>
             <p role="status" id="cloudNotice"></p>
           </details>
         </section>
-        <p class="statusLine" id="ovActionMsg"  role="status" aria-live="polite"></p>
+        </details><p class="statusLine" id="ovActionMsg"  role="status" aria-live="polite"></p>
 
-        <div class="autoGrid">
+        <details class="pAdvanced"><summary>Automation details and latest report</summary><div class="autoGrid">
           <div><small>Google access</small><strong id="autoAccount">Checking…</strong></div>
           <div><small>Daily units reserved</small><strong id="autoBudget">—</strong></div>
           <div><small>Last revision</small><strong id="autoSha">—</strong></div>
@@ -170,11 +140,17 @@
           <summary>Latest run JSON</summary>
           <pre id="autoReport"></pre>
         </details>
-      </section>
+      </details></section>
 
-      <div class="kpiGrid">
+      <div class="pCharts">
+<article class="card"><div class="pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg><h2>Run activity</h2><select id="pRange" aria-label="Activity period"><option value="7">7 days</option><option value="14">14 days</option><option value="30">30 days</option></select></div>
+<div id="pStats" class="small">Reading history…</div><div id="pBars"></div><div id="pDay" class="small" aria-live="polite"></div></article>
+<article class="card"><div class="pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 14 4-4"/><path d="M3.34 19a10 10 0 1 1 17.32 0"/></svg><h2>Daily compute</h2><a href="#settings" aria-label="Configure budget"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7h10v10"/><path d="M7 17 17 7"/></svg></a></div>
+<div class="pRing"><svg viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="49" fill="none" stroke="#263b50" stroke-width="10"/><circle id="pArc" cx="60" cy="60" r="49" fill="none" stroke="currentColor" pathLength="100" stroke-dasharray="0 100" stroke-width="10" stroke-linecap="round" transform="rotate(-90 60 60)"/><text id="pPercent" x="60" y="67" fill="currentColor" text-anchor="middle">—</text></svg><div><strong id="pLeft">—</strong><div class="small">units available</div><div id="pCost" class="small"></div></div></div><span class="small">Estimated usage · resets at 00:00 UTC</span></article></div>
+<article class="card pRecent"><div class="pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><h2>Recent runs</h2><a href="#history">All runs <svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a></div><p id="pSavings" class="small"></p><div id="pRuns">Reading history…</div></article>
+<div class="kpiGrid">
         <article class="card kpiCard">
-          <div class="kpiHead">
+          <div class="kpiHead pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 15-5.5 5.5L9 18"/><path d="M5.516 16.07A7 7 0 1 1 15.71 8h1.79a4.5 4.5 0 0 1 3.501 7.327"/></svg>
             <span class="eyebrow">GOOGLE AUTH</span>
             <span class="badge" id="ovAuthBadge">Checking</span>
           </div>
@@ -184,7 +160,7 @@
         </article>
 
         <article class="card kpiCard">
-          <div class="kpiHead">
+          <div class="kpiHead pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg>
             <span class="eyebrow">ANTIGRAVITY HOOK</span>
             <span class="badge" id="ovHookBadge">Checking</span>
           </div>
@@ -194,7 +170,7 @@
         </article>
 
         <article class="card kpiCard">
-          <div class="kpiHead">
+          <div class="kpiHead pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6a9 9 0 0 0-9 9V3"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/></svg>
             <span class="eyebrow">BRANCH &amp; SHA</span>
             <span class="badge" id="ovTreeBadge">Checking</span>
           </div>
@@ -205,7 +181,7 @@
         </article>
 
         <article class="card kpiCard">
-          <div class="kpiHead">
+          <div class="kpiHead pRow"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1" ry="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
             <span class="eyebrow">LATEST VERDICT</span>
             <span class="badge" id="ovVerdictBadge">—</span>
           </div>
@@ -288,14 +264,14 @@
 
         <div class="actionBar">
           <div class="btnGroup">
-            <button class="btn btnPrimary" id="lvStartBtn" type="button">Start Check Now</button>
-            <button class="btn btnDanger" id="lvCancelBtn" type="button" disabled>Cancel Run</button>
+            <button class="btn btnPrimary" id="lvStartBtn" type="button"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z"/></svg>Start Check Now</button>
+            <button class="btn btnDanger" id="lvCancelBtn" type="button" disabled><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>Cancel Run</button>
             <div class="confirmInline" id="lvCancelConfirmWrap" hidden>
               <span>Cancel active cloud verification?</span>
               <button class="btn btnSm btnDanger" id="lvCancelConfirmBtn" type="button">Confirm Cancel</button>
               <button class="btn btnSm" id="lvCancelAbortBtn" type="button">Keep Running</button>
             </div>
-            <button class="btn" id="lvRefreshBtn" type="button">Refresh</button>
+            <button class="btn" id="lvRefreshBtn" type="button"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>Refresh</button>
           </div>
           <p class="statusLine" id="lvActionMsg" role="status" aria-live="polite"></p>
         </div>
@@ -340,7 +316,7 @@
             </div>
             <div class="btnGroup">
               <label class="checkInline"><input type="checkbox" id="lvAutoScroll" checked> Auto-scroll</label>
-              <button class="btn btnSm" id="lvCopyLogBtn" type="button">Copy logs</button>
+              <button class="btn btnSm" id="lvCopyLogBtn" type="button"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy logs</button>
             </div>
           </div>
           <div class="filterRow">
@@ -363,7 +339,7 @@
             <h2>Test results &amp; diagnostics</h2>
           </div>
           <div class="btnGroup">
-            <button class="btn btnPrimary" id="tsCopyDiagBtn" type="button" disabled>Copy short Antigravity report</button>
+            <button class="btn btnPrimary" id="tsCopyDiagBtn" type="button" disabled><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg>Copy short Antigravity report</button>
           </div>
         </div>
 
@@ -476,7 +452,7 @@
           </div>
           <div class="btnGroup">
             <button class="btn" id="cbTestBtn" type="button">Test Connection</button>
-            <button class="btn btnPrimary" id="cbLiveBtn" type="button">Refresh Live Inventory</button>
+            <button class="btn btnPrimary" id="cbLiveBtn" type="button"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></svg>Refresh Live Inventory</button>
           </div>
         </div>
         <div class="chipRow">
@@ -573,7 +549,7 @@
             <h2>Repository health</h2>
           </div>
           <div class="btnGroup">
-            <button class="btn" id="rpRefreshBtn" type="button">Refresh repo</button>
+            <button class="btn" id="rpRefreshBtn" type="button"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>Refresh repo</button>
             <button class="btn btnPrimary" id="rpCheckPrimaryBtn" type="button">Run Check on Primary</button>
           </div>
         </div>
@@ -685,7 +661,7 @@
           </div>
           <div class="btnGroup">
             <span class="chip" id="hsTotalRuns">0 runs</span>
-            <button class="btn" id="hsRefreshBtn" type="button">Refresh</button>
+            <button class="btn" id="hsRefreshBtn" type="button"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>Refresh</button>
           </div>
         </div>
         <div class="filterBar">
@@ -775,7 +751,7 @@
             <span>Target run B</span>
             <select id="hsCompareB"><option value="">Select target run</option></select>
           </label>
-          <button class="btn btnPrimary" id="hsCompareBtn" type="button" disabled>Compare runs</button>
+          <button class="btn btnPrimary" id="hsCompareBtn" type="button" disabled><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z"/><path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12"/><path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17"/></svg>Compare runs</button>
         </div>
         <div id="hsCompareResult" class="stackList">
           <p class="emptyNote">Select two verification runs to compare durations, verdicts, stage outcomes, and regressions.</p>
@@ -819,6 +795,11 @@
 
     <!-- SCREEN G: SETTINGS -->
     <section id="settings" class="view" hidden aria-label="Cloud and Automation">
+<details class="card" id="pAccounts"><summary>Google account profiles · PROFILE192 active</summary>
+<p>Extra accounts keep their own connection, history and budget. Set up each once, then start it from PowerShell. Select the intended account during consent. Only the primary profile manages Antigravity hooks.</p>
+<label>Account <select id="pChoose"><option value="secondary">Secondary · 8796</option><option value="third">Third · 8797</option></select></label>
+<div class="btnGroup"><button type="button" class="btn" id="pSetup">Copy setup command</button><button type="button" class="btn" id="pLaunch">Copy start command</button></div>
+<p id="pCommand" role="status"></p></details>
       <section class="costPanel" aria-label="Compute forecast">
         <div class="costHeading"><div><div class="eyebrow">COLAB • UTC DAILY BUDGET</div><h2>Compute forecast</h2></div>
         <button class="btn" type="button" id="costPreview">Preview current settings</button></div>
@@ -890,7 +871,7 @@
               <span>Allow fallback to SHAPE_STANDARD when SHAPE_HIGHMEM is unavailable</span>
             </label>
             <div class="btnGroup">
-              <button class="btn btnPrimary" id="stSaveBtn" type="submit">Save Settings</button>
+              <button class="btn btnPrimary" id="stSaveBtn" type="submit"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>Save Settings</button>
               <p class="statusLine" id="stSaveMsg" role="status" aria-live="polite"></p>
             </div>
           </form>
@@ -926,7 +907,7 @@
 
           <div class="policyBox plannerBox">
             <strong>GitHub Backend CI</strong><p class="small">Check the primary checkout without starting a runner. Required GitHub reviews and checks remain separate.</p>
-            <button class="btn" id="readCi" type="button">Inspect this commit</button>
+            <button class="btn" id="readCi" type="button"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg>Inspect this commit</button>
             <p id="ciMessage" role="status"></p>
           </div>
           <div class="hookBox" id="stHookCard">
@@ -937,8 +918,8 @@
             <p class="small" id="hookAdvice"></p><p class="small mono" id="stHookPath">~/.gemini/config/hooks.json</p>
             <p class="small mono" id="stHookCmd">—</p><p class="small mono" id="hookExpected"></p>
             <div class="btnGroup">
-              <button class="btn btnPrimary" id="stHookInstallBtn" type="button">Install Hook</button>
-              <button class="btn btnDanger" id="stHookRemoveBtn" type="button">Remove Hook</button>
+              <button class="btn btnPrimary" id="stHookInstallBtn" type="button"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22v-5"/><path d="M15 8V2"/><path d="M17 8a1 1 0 0 1 1 1v4a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1z"/><path d="M9 8V2"/></svg>Install Hook</button>
+              <button class="btn btnDanger" id="stHookRemoveBtn" type="button"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m19 5 3-3"/><path d="m2 22 3-3"/><path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/><path d="M7.5 13.5 10 11"/><path d="M10.5 16.5 13 14"/><path d="m12 6 6 6 2.3-2.3a2.4 2.4 0 0 0 0-3.4l-2.6-2.6a2.4 2.4 0 0 0-3.4 0Z"/></svg>Remove Hook</button>
             </div>
             <p class="statusLine" id="stHookMsg" role="status" aria-live="polite"></p>
           </div>

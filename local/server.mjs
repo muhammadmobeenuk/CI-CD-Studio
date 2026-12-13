@@ -17,12 +17,15 @@ const appRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export function identity() {
   return {
     version: RELEASE_VERSION,
-    expectedTests: 326,
+    expectedTests: 334,
     digest: createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json', import.meta.url))).digest('hex'),
   };
 }
 
 export function assets() {
+  const profile=['secondary','third'].includes(process.env.REPX_STUDIO_PROFILE)?process.env.REPX_STUDIO_PROFILE:'primary';
+  const personalize=text=>text.replaceAll('PROFILE192',profile).replaceAll('node autopilot/cli.mjs',profile==='primary'?'node autopilot/cli.mjs':'node autopilot/profiles.mjs '+profile)
+    .replaceAll('127.0.0.1:8795','127.0.0.1:'+({primary:8795,secondary:8796,third:8797})[profile]);
   const location = appRoot.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;');
   const html = read('index.html').replace('value="STUDIO_INSTALL_PATH"', () => 'value="' + location + '"');
   const panels = ['<section class="card sched" id="sched">', '<section class="card" id="cloudPilot">']
@@ -39,9 +42,9 @@ export function assets() {
   const end = html.indexOf('</style>', start);
   if (start < 0 || end < start) throw Error('Missing workspace styles');
   return new Map([
-    ['/', ['text/html; charset=utf-8', read('local/shell.html').replace('<!--panels-->', panels)]],
-    ['/local.css', ['text/css; charset=utf-8', read('local/shell.css') + '\n' + html.slice(start, end)]],
-    ['/local.js', ['text/javascript; charset=utf-8', [read('local/main.js'), read('frontend/24-colab.js'), read('frontend/25-scheduler.js'), 'navigate();'].join('\n;\n')]],
+    ['/', ['text/html; charset=utf-8', personalize(read('local/shell.html')).replace('<!--panels-->', panels)]],
+    ['/local.css', ['text/css; charset=utf-8', read('local/shell.css') + '\n' + html.slice(start, end) + '\n' + read('local/premium.css')]],
+    ['/local.js', ['text/javascript; charset=utf-8', [personalize(read('local/main.js')), read('frontend/24-colab.js'), read('frontend/25-scheduler.js'), read('local/premium.js'), 'navigate();'].join('\n;\n')]],
     ['/readiness.mjs', ['text/javascript; charset=utf-8', read('local/readiness.mjs')]],
     ['/favicon.svg', ['image/svg+xml', read('favicon.svg')]],
     ['/RepX-Colab.ipynb', ['application/octet-stream', read('colab/RepX-Colab.ipynb')]],

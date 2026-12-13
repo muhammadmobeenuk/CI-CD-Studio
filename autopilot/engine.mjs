@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { home, load, loadText, save, saveText, access, execute } from './account.mjs';
-import { snapshot, pack, pushChecked, Blocked, requireOk, identify, computeChangedFiles } from './source.mjs';
+import { snapshot, pack, pushChecked, Blocked, requireOk, identify, computeChangedFiles, quickChanges } from './source.mjs';
 import { resolveTargetRepo } from './worktrees.mjs';
 import {
   BUDGET_SCHEMA,
@@ -411,6 +411,7 @@ export async function processJob(config, store, services = {}, manual = false, o
   let runtimeStartedAt = null;
   let allocatedRuntimeId = null;
   let cleanupFailed = false;
+  let automaticDiff;
   let targetRepo = config.repo;
   let isWorktree = false;
   let allowDetached = Boolean(options.allowDetached);
@@ -450,17 +451,25 @@ export async function processJob(config, store, services = {}, manual = false, o
 
     currentPhase = 'budget';
     if(isDefaultStore(store)){
+      if(profile==='quick'&&!options.baseRef&&!options.changedFiles?.length){
+        automaticDiff=quickChanges(targetRepo,s.sha);
+        item.comparisonBase=automaticDiff.base;
+        item.changedCount=automaticDiff.paths.length;
+      }
       const plan=resourcePlan(config,profile,{...options,maxMinutes});
       const manifest=createHash('sha256').update(readFileSync(join(app,'RELEASE-MANIFEST.json'))).digest('hex');
       item.plan=plan;
       item.releaseChecks=profile==='full' && config.releaseChecks===true;
       item.manifest=manifest;
       item.evidenceKey=evidenceKey(s,plan,profile,{...options,continueOnTestFailure,releaseChecks:item.releaseChecks,allowFallback:config.allowStandardFallback!==false},manifest);
-      item.subset=Boolean(options.baseRef||options.changedFiles?.length);
+      item.subset=Boolean(automaticDiff||options.baseRef||options.changedFiles?.length);
       if(!options.fresh && config.reuse!==false && !item.subset && profile==='full'){
         const prior=readEvidence(read,item.evidenceKey);
         if(reusable(prior,item.evidenceKey) && prior.sha===s.sha && samePath(prior.worktree||prior.repo,targetRepo)){
           const reused={...prior,reused:true,delivery:'report only · reused verification'};
+          const log=read('efficiency.json');
+          const minutes=Number(prior.runtimeSeconds||0)/60;
+          write('efficiency.json',[{at:now(),minutes:Number.isFinite(minutes)&&minutes>0?minutes:0},...(Array.isArray(log)?log:[])].slice(0,500));
           write('latest.json',reused);
           return reused;
         }
@@ -492,12 +501,13 @@ export async function processJob(config, store, services = {}, manual = false, o
     const isCustomCloud = Boolean(services.cloud);
     const job = archive(targetRepo, s, config, isCustomCloud ? {} : { target: profile, minutes: maxMinutes, maxMinutes, stream:true });
     disposeArchive=job.dispose;
+    item.archiveBytes=job.bytes?.length;
     requireOk(job.receipt.commit === s.sha && inspectFn(targetRepo).key === s.key, 'Checkout moved before upload', ERROR_CODES.STALE_COMMIT);
 
     const current = read('config.json');
     requireOk(current?.enabled && current.repo === config.repo && current.allocation === config.allocation, 'Cloud setup changed. Recheck before upload.');
 
-    const changedFiles = Array.isArray(options.changedFiles)
+    const changedFiles = automaticDiff ? automaticDiff.paths : Array.isArray(options.changedFiles)
       ? options.changedFiles
       : options.baseRef
       ? computeChangedFiles(targetRepo, options.baseRef)
@@ -868,6 +878,7 @@ export function compareJobs(idA, idB) {
 }
 
 export function manageHooks(enable,previousCommand=null) {
+  requireOk(!process.env.REPX_STUDIO_PROFILE,'Manage hooks from the primary installation only.');
   const dir = join(homedir(), '.gemini', 'config');
   const path = join(dir, 'hooks.json');
   mkdirSync(dir, { recursive: true });
@@ -907,6 +918,7 @@ export function manageHooks(enable,previousCommand=null) {
 }
 
 export function inspectHooks() {
+  if(process.env.REPX_STUDIO_PROFILE)return {installed:false,matchesCurrentInstall:false,otherStudioHooks:[],manualOnly:true};
   const path = join(homedir(), '.gemini', 'config', 'hooks.json');
   const hookState = readHookState();
   if (!existsSync(path)) {
@@ -1041,7 +1053,11 @@ export function status() {
   const c = load('config.json');
   const budget = load('budget.json');
   const budgetSummary = getBudgetSummary(c);
+  const events=load('efficiency.json');
+  const reuseLog=Array.isArray(events)?events.filter(x=>Date.parse(x?.at)>=Date.now()-30*86400000):[];
   return {
+    accountProfile:process.env.REPX_STUDIO_PROFILE||'primary',
+    efficiency:{count:reuseLog.length,minutes:Math.round(reuseLog.reduce((n,x)=>n+(Number.isFinite(x.minutes)?x.minutes:0),0))},
     enabled: !!c?.enabled,
     push: 'off',
     repo: c?.repo || null,

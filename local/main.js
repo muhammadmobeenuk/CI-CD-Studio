@@ -23,7 +23,7 @@ const STAGE_NAMES=[
  'preflight','source-integrity','install','structure-and-typecheck','changed-files',
  'build','test','backend-validation','assets','browser','responsive','report','cleanup'
 ];
-const ALL_VIEWS=['overview','live','tests','colab','repo','history','settings','sched','cloudPilot','checks'];
+const ALL_VIEWS=['overview','live','tests','release','colab','repo','history','settings','sched','cloudPilot','checks'];
 let csrfToken=null;
 const inFlight={overview:false,live:false,history:false,colab:false,repo:false,settings:false};
 let state={
@@ -81,7 +81,7 @@ function fmtElapsedMs(ms){
 function setOnline(ok,detail){
  const conn=by('mastConn'),txt=by('mastConnText'),alert=by('globalAlert');
  if(conn)conn.className=ok?'local':'local isOffline';
- if(txt)txt.textContent=ok?'127.0.0.1:8795 · Connected':'127.0.0.1:8795 · Offline';
+ if(txt)txt.textContent=location.host+(ok?' · Connected':' · Offline');
  if(alert){
   alert.hidden=ok;
   if(!ok&&by('globalAlertDetail'))by('globalAlertDetail').textContent=detail||'Cannot reach local Studio server. Previously loaded data remains visible.';
@@ -145,7 +145,7 @@ function resolveRoute(){
  }
  if(h===''||h==='overview')return 'overview';
  if(h==='orchestration'||h==='queue')return 'queue';
- if(['live','tests','colab','repo','history','settings','manual-colab','checks'].includes(h))return h;
+ if(['live','tests','release','colab','repo','history','settings','manual-colab','checks'].includes(h))return h;
  return 'overview';
 }
 
@@ -176,6 +176,7 @@ function navigate(){
   else a.removeAttribute('aria-current');
  }
  if(key==='queue')window.dispatchEvent(new Event('studio-queue-view'));
+ premiumRoute(key);
  refreshActiveView();
 }
 
@@ -190,6 +191,7 @@ function drawPlan(){
 }
 function renderOverview(data){
  state.overview=data;
+ if(hasBrowserDom)premiumOverview(data);
  drawPlan();
  const a=data.automation||{},auth=data.auth||{},hook=data.hook||{},repo=data.repo||{},budget=data.budget||{},latest=data.latest||null,active=data.activeJob||null;
  const isRunning=Boolean(a.active||active?.state==='RUNNING');
@@ -1335,6 +1337,7 @@ function refreshActiveView(){
  if(!hasBrowserDom)return;
  const k=resolveRoute();
  if(k==='overview')loadOverview();
+ else if(k==='release')premiumRelease();
  else if(k==='live')loadLive();
  else if(k==='tests')loadHistory(true);
  else if(k==='colab')loadColab(false);

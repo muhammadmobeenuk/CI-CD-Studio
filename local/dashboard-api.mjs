@@ -780,6 +780,7 @@ export function createDashboardApiHandler(deps = {}) {
         send(200, sanitizePayload({
           ok: true,
           timestamp: new Date().toISOString(),
+          efficiency:st.efficiency,accountProfile:st.accountProfile,archiveBytes:st.latest?.archiveBytes,
           automation: {
             enabled: Boolean(st.enabled),
             active: Boolean(st.active),
@@ -822,6 +823,11 @@ export function createDashboardApiHandler(deps = {}) {
         const rawLimit = Number(urlObj.searchParams.get('limit') || 50);
         const limit = Number.isSafeInteger(rawLimit) && rawLimit >= 1 && rawLimit <= 200 ? rawLimit : 50;
         const rows = api.listJobHistory(limit);
+        if(urlObj.searchParams.get('compact')==='1'){
+          const runs=rows.map(({id,state,started,finished,sha,branch,profile,seconds})=>({id,state,started,finished,sha,branch,profile,durationSeconds:seconds}));
+          send(200,sanitizePayload({ok:true,runs}));
+          return true;
+        }
         const verdictCounts = {};
         const stageFailureCounts = {};
         const shapesUsed = {};

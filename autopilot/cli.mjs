@@ -113,7 +113,7 @@ async function setupWizard(mode) {
     const hook=inspectHooks();
     requireOk(!hook.parseError && !hook.otherStudioHooks?.length && (!hook.installed||hook.matchesCurrentInstall),
       'Resolve older or duplicate hooks in their original installation before setup.');
-    const automatic=(await ask('Type AUTO to verify new commits at Antigravity Stop, or MANUAL for explicit checks','MANUAL')).toUpperCase();
+    const automatic=process.env.REPX_STUDIO_PROFILE?'MANUAL':(await ask('Type AUTO to verify new commits at Antigravity Stop, or MANUAL for explicit checks','MANUAL')).toUpperCase();
     requireOk(['AUTO','MANUAL'].includes(automatic),'Choose AUTO or MANUAL.');
     console.log('Checks send the entire committed RepX archive to Google, execute npm scripts on a new runtime and remove it. Review tracked secrets first. No auto-push. Estimates cannot cap Google billing.');
     if(hook.installed && automatic==='MANUAL')console.log('Manual setup removes this installation’s Stop hook.');

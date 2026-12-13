@@ -1,5 +1,5 @@
 {
-  "version": "19.1.0-preview.1",
+  "version": "19.2.0-preview.1",
   "generatedFrom": "clean-staging",
   "files": [
     {
@@ -39,8 +39,8 @@
     },
     {
       "path": "acceptance/probe.js",
-      "bytes": 3797,
-      "sha256": "3ca18d332bfe56b26d8d500aeed2987da4ff2a0303d59573fcfe83f7c4b38dcb"
+      "bytes": 4519,
+      "sha256": "8586cf0d1a0dcd32c78cabba2dee22cb57a0f9c622ed1babb867edc88f047a67"
     },
     {
       "path": "acceptance/report.mjs",
@@ -109,8 +109,8 @@
     },
     {
       "path": "autopilot/cli.mjs",
-      "bytes": 14205,
-      "sha256": "e8fe2f7cf55bdf29298907d5c3fb55a84f589a6002f43c3dc223955226efd92b"
+      "bytes": 14246,
+      "sha256": "52674962bb98759d578594cb5b271519cad2f49f19fcb1761afa7554c54c4d9c"
     },
     {
       "path": "autopilot/diagnostics.mjs",
@@ -119,8 +119,8 @@
     },
     {
       "path": "autopilot/engine.mjs",
-      "bytes": 43213,
-      "sha256": "cebda17c65f37f1329c3dc255beed62b284c1c585ff6ad1f75a415119db76080"
+      "bytes": 44396,
+      "sha256": "50c1c37009d7a4bbb1e98f93f5567d950abd1a0c4857824611e056e999396557"
     },
     {
       "path": "autopilot/github.mjs",
@@ -148,14 +148,19 @@
       "sha256": "d5e55fb54d9c9b7fbcf5b91b508e87b7ff246c749e1cd26c70f8b71c079fd0b5"
     },
     {
+      "path": "autopilot/profiles.mjs",
+      "bytes": 1540,
+      "sha256": "f52bacafc01dfec4324aa1d284194c4f16fac90e46561f726cc8d191d7bba48b"
+    },
+    {
       "path": "autopilot/shell.ps1",
       "bytes": 13358,
       "sha256": "5a90579cc3c324bb3d546d9b51ab6ec51aaeaea5d6c9fc35ec7928bdbe243bf8"
     },
     {
       "path": "autopilot/source.mjs",
-      "bytes": 13120,
-      "sha256": "0697e77abcb4524efbf5e63215fb449e69a191cde6d1abd7a72a0fd2d577f971"
+      "bytes": 13862,
+      "sha256": "8f0c4b00227b85e1e11b79ea801231dc6128ccf8cbe3ce98d7545544852ede69"
     },
     {
       "path": "autopilot/worktrees.mjs",
@@ -179,8 +184,8 @@
     },
     {
       "path": "colab/cloud.mjs",
-      "bytes": 74019,
-      "sha256": "d07486d43260ebaa7892a23c228479829f9f2c75f3fd77f7c1cb8b8581e12923"
+      "bytes": 74466,
+      "sha256": "b2487bb0156bd682d4a1807557bc34f8b4f592bfbc8be4a6aa8dd5a64976774d"
     },
     {
       "path": "colab/discover.mjs",
@@ -655,7 +660,7 @@
     {
       "path": "index.html",
       "bytes": 215849,
-      "sha256": "21be21faf4c5929cc7c6d31d4a95f3dfd535125154f0dccd6624c44a990b251d"
+      "sha256": "1969d7ae25f89149ffc3590b27cd250fc2219d22c4139d58db6314bc57467283"
     },
     {
       "path": "infrastructure.mjs",
@@ -669,13 +674,28 @@
     },
     {
       "path": "local/dashboard-api.mjs",
-      "bytes": 44136,
-      "sha256": "db5a4f0fd7c14633e937a18c14bb8820cf56153e79224b810054f86f369d94e2"
+      "bytes": 44545,
+      "sha256": "1ced5a34dbfe61054a4b99123d308ac01c59847c5974fb3ec4bdfecadf2d36c4"
+    },
+    {
+      "path": "local/LUCIDE-LICENSE.txt",
+      "bytes": 3208,
+      "sha256": "b495047bd93a9b06913511076f504daba17d5bbeb3e0650f3bb53a4220329c57"
     },
     {
       "path": "local/main.js",
-      "bytes": 70450,
-      "sha256": "087fe165c64a6999f241e12d6c5e41cec16c837a7d2ed4fd3b31c559f37ee6e8"
+      "bytes": 70560,
+      "sha256": "712df73cb14bf515e02ffd110792cc6ff5a9b77a56e0ec6ef1e43d54fd46d662"
+    },
+    {
+      "path": "local/premium.css",
+      "bytes": 8207,
+      "sha256": "957301b49a093026e5f17db2a1479b42a8ea61176a45438a14220fac1d7b7417"
+    },
+    {
+      "path": "local/premium.js",
+      "bytes": 8924,
+      "sha256": "ff0b22c833aecd2945105e1e445e577ff4260efcec56c4d6b651d35c84dc9c5b"
     },
     {
       "path": "local/readiness.mjs",
@@ -684,8 +704,8 @@
     },
     {
       "path": "local/server.mjs",
-      "bytes": 11842,
-      "sha256": "983d6b688dc6262dd463a8d0750851b7fe174aa47c3ccdea0c817e13a5d3e3cf"
+      "bytes": 12337,
+      "sha256": "1e9e4efa7c208dc3786341993e3ce841a21b5080f01b7f05830cc48e062a4848"
     },
     {
       "path": "local/shell.css",
@@ -694,8 +714,8 @@
     },
     {
       "path": "local/shell.html",
-      "bytes": 47268,
-      "sha256": "ed8d85767819a946c195311d831d5d324cdc58a6cf8b667179f874fb116a321c"
+      "bytes": 65546,
+      "sha256": "30163086029f0b38fa00a7576fa64c176ccc0ef0e19ae9fd7ffff4e21dbcbe43"
     },
     {
       "path": "maintenance.mjs",
@@ -720,7 +740,7 @@
     {
       "path": "README.md",
       "bytes": 1351,
-      "sha256": "f770a490a2445b1e2da7179ab5fb3ddbde3f41f876eaa0b8213ee1efa6b30538"
+      "sha256": "1edba4d9baac6467ce331f57ce0b1fac4ad283166ca419de8360442e40dc8d43"
     },
     {
       "path": "redact.mjs",
@@ -735,7 +755,7 @@
     {
       "path": "release-info.mjs",
       "bytes": 165,
-      "sha256": "0bf9b6d662c06cc5e37eae70d524dd8f2f9b8e9808a506d6a8faa82bd67e1481"
+      "sha256": "9642c529a0e383fafa89101480db3bdfd925d8cc55449c46b8e4cfd8d8d797d6"
     },
     {
       "path": "retry-policy.mjs",
@@ -805,7 +825,7 @@
     {
       "path": "START-HERE.md",
       "bytes": 15349,
-      "sha256": "8efb0e9f2d61a994ad4cb805af5465fc9289d310763b77c77893f90c6b3c4c5f"
+      "sha256": "b7403e06c0ddb5ca9164a0fc24b66a7430d88e71ddf5c76c60f3f2850419df22"
     },
     {
       "path": "Start-V13-Release-Check.cmd",
@@ -1223,6 +1243,11 @@
       "sha256": "ced7b9ba303ad23c92a835fd1c366c90712c6143b2fdfc7abe4b43a5cc72f1b2"
     },
     {
+      "path": "tests/v192.test.mjs",
+      "bytes": 3773,
+      "sha256": "b1e14f6ab19c39052fe95e08d956b99c7a0ac865bcf3611d4fb89f62f03cc548"
+    },
+    {
       "path": "tests/vitest-counts.test.mjs",
       "bytes": 2420,
       "sha256": "f80a820f92054a9dd08d83f302d896fe6a920b6fc43052375b5c5c25de65108c"
@@ -1438,9 +1463,14 @@
       "sha256": "9845d3740f4cefb034a8808cb02728960bd8efcac447fee83ff05abe5af75035"
     },
     {
+      "path": "V19.2.md",
+      "bytes": 3899,
+      "sha256": "5e1d557315971fb2c5a7f81a530448e471be8e85c8c900147672ca39dad27078"
+    },
+    {
       "path": "V19.md",
       "bytes": 6520,
-      "sha256": "10b07d3241a9a4d39ae22ab77b052e000b7c5dfc056665f8c6b5e237e2fadf32"
+      "sha256": "1580b91daf52c59a6b54b31ed252301707882b5aefe1c00f146088f697878a5c"
     },
     {
       "path": "V8.1-START-HERE.md",

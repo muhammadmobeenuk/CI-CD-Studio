@@ -48,6 +48,15 @@
    check(by('evidence').textContent.includes('INVALID'),'mismatched report not rejected');
   }
   if(local){
+   location.hash='overview';
+   for(let i=0;i<30&&!by('pRuns').querySelector('.pRun');i++)await new Promise(r=>setTimeout(r,60));
+   check(by('pPercent').textContent==='2%'&&by('pBars').children.length===7,'overview history and budget');
+   check(by('pRuns').querySelector('.pRun')?.textContent.includes('main'),'recent run row');
+   by('findPage').click();input('pageQuery','release');
+   check(by('pageLinks').children.length===1,'page search');
+   by('pageLinks').querySelector('a').click();
+   for(let i=0;i<30&&!by('pProof').textContent.includes('PASS');i++)await new Promise(r=>setTimeout(r,60));
+   check(!by('release').hidden&&by('pProof').textContent.includes('PASS')&&by('pPlan').disabled,'main release guard');
    location.hash='settings';
    for(let i=0;i<20&&by('costReserve').textContent!=='0.312';i++)await new Promise(r=>setTimeout(r,60));
    check(by('costReserve').textContent==='0.312'&&by('costSlots').textContent==='1','forecast missing');

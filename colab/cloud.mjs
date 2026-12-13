@@ -1074,6 +1074,8 @@ else:
             selected = json.loads(o_sel.strip().splitlines()[-1]).get('selectedTests', [])
         except Exception:
             selected = []
+    if not isinstance(selected,list) or len(selected)>500 or not all(isinstance(x,str) and x and not x.startswith(('-', '/')) and '..' not in x.split('/') and len(x)<512 for x in selected):
+        selected = []
     if not selected:
         stage = dict(
             id='05-changed-files', name='changed-files', label='Changed Files Check', order=5,
@@ -1092,6 +1094,8 @@ else:
             reason=None if c_run == 0 else o_run[-1200:],
             details=dict(changedFiles=CHANGED_FILES[:50], selectedTests=selected[:50], tail=o_run[-1000:]),
         )
+if PROFILE == 'quick' and stage['status']=='not_applicable':
+    stage.update(status='failed',exitCode=1,summary='Quick could not select tests',reason='No safe targeted tests were selected. Check the repository selector or run Full.')
 upsert_stage(meta, stage)
 save_meta(meta)
 print(json.dumps(stage))

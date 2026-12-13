@@ -298,6 +298,19 @@ export function screenRepository(repo, options = {}) {
   };
 }
 
+export function quickChanges(repo,sha) {
+  requireOk(/^[a-f0-9]{40}$/.test(sha),'Quick requires a commit.');
+  let base;
+  try {base=git(repo,['merge-base','refs/remotes/origin/expert',sha])}catch{}
+  if(!base||base===sha){
+    try {base=git(repo,['rev-parse','--verify',sha+'^'])}catch{throw new Blocked('Quick needs a comparison commit. Use Full.')}
+  }
+  const paths=git(repo,['diff','--no-renames','--name-only','-z',base,sha,'--']).split('\0').filter(Boolean);
+  requireOk(paths.length>0&&paths.length<=120&&Buffer.byteLength(JSON.stringify(paths))<=24000&&paths.every(p=>!/[\u0000-\u001f\ufffd]/.test(p)),
+    'Quick needs 1–120 ordinary changed paths. Use Full for this checkout.');
+  return {base,paths};
+}
+
 export function computeChangedFiles(repo, baseRef) {
   if (!baseRef || typeof baseRef !== 'string') return [];
   try {
@@ -318,7 +331,7 @@ export function pack(repo, s, c, options = {}) {
   };
   try {
     const zip = join(dir, 'source.zip');
-    git(repo, ['archive', '--format=zip', '-1', '-o', zip, s.sha]);
+    git(repo, ['archive', '--format=zip', options.stream ? '-6' : '-1', '-o', zip, s.sha]);
     requireOk(statSync(zip).size <= 512 * 1024 ** 2, 'Archive exceeds 512 MiB.', ERROR_CODES.UPLOAD_FAILED);
     const bytes = options.stream ? (reader=openArchive(zip)) : readFileSync(zip);
     const receipt = {
