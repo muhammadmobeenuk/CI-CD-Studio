@@ -47,6 +47,10 @@ export function verify({destination=join(homedir(),'Studio-Colab','verification'
   const counts=name==='tests'?totals(r.stdout||''):undefined;
   const status=name==='tests'&&counts&&counts.tests!==report.expectedTests?'failed':r.error?'failed':classify(name,r.status,counts);
   const stage={name,status,exit:r.status,durationMs:Date.now()-before,counts};
+  if(name==='tests' && status==='failed'){
+   const markers=[...new Set((r.stdout||'').match(/STUDIO_LIFECYCLE [a-zA-Z. -]{1,100} \(exit [a-zA-Z0-9-]+\)/g)||[])];
+   if(markers.length){stage.lifecycle=markers;for(const marker of markers)console.log(marker)}
+  }
   if(r.error)stage.reason=r.error.code||'process error';
   if(status!=='passed'){
    writeFileSync(join(folder,name+'.local.log'),[r.stdout,r.stderr,r.error?.message].filter(Boolean).join('\n'),{mode:0o600});

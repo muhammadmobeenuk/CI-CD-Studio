@@ -264,8 +264,8 @@ function renderOverview(data){
  by('ovAuthDetail').textContent=auth.message||(auth.shapes?.length?'Shapes: '+auth.shapes.join(', '):'Click Test Colab to verify live connectivity.');
 
  by('ovHookBadge').textContent=(hook.status||'unknown').toUpperCase();
- by('ovHookBadge').className=badgeClass(hook.installed?'INSTALLED':'WARN');
- by('ovHookVal').textContent=hook.installed?'Active Stop Hook':'Not Installed';
+ by('ovHookBadge').className=badgeClass(hook.status==='installed'?'INSTALLED':'WARN');
+ by('ovHookVal').textContent=hook.status==='installed'?'Automatic':hook.status==='mismatched'?'Outdated hook':hook.status==='not_installed'?'Manual':'Review hook';
  by('ovHookDetail').textContent=hook.detail||(hook.path||'~/.gemini/config/hooks.json');
 
  by('ovTreeBadge').textContent=repo.ok?(repo.clean?'CLEAN':'DIRTY'):'BLOCKED';
@@ -1136,10 +1136,40 @@ async function runCompare(){
  }
 }
 
+function showForecast(f){
+ const label=(n)=>Number(n).toFixed(6).replace(/0+$/,'').replace(/\.$/,'');
+ by('costTypical').textContent=f?.samples?label(f.typicalUnits):'No history';
+ by('costReserve').textContent=f?label(f.reserve):'—';
+ by('costAvailable').textContent=f?label(f.remaining):'—';
+ by('costSlots').textContent=f?String(f.coveredRuns):'—';
+ const hint=by('costHint');
+ hint.className=f&&!f.coveredRuns?'costWarn':'';
+ hint.textContent=!f?'Enter your time limit, hourly rate and allowances.':[
+   f.shortfall?'Short by '+label(f.shortfall)+' units.':!f.coveredRuns?'Daily run limit reached.':'Within configured limits.',
+   f.samples?'Median of '+f.samples+' similar runs · about '+f.typicalMinutes+' min.':'No similar runs yet. Reservation includes a 20% buffer.'
+ ].join(' ');
+}
+async function previewPlan(){
+ const gpu=by('planDevice').value;
+ const params=new URLSearchParams({compute:by('stCompute').value,gpu,profile:by('stProfile').value,
+   rate:by(gpu?'planPrice':'stRate').value,daily:by('stDaily').value,units:by('stUnits').value,
+   releaseChecks:String(by('stRelease').checked),maxMinutes:by('stTimeoutMin').value});
+ const btn=by('costPreview');btn.disabled=true;
+ try{showForecast((await get('/api/autopilot/forecast?'+params)).forecast)}
+ catch(e){by('costHint').textContent=e.message}
+ finally{btn.disabled=false}
+}
 function renderSettings(data){
  state.settings=data;
  const c=data.config||{},h=data.hooks||{},m=data.manifest||{};
+ showForecast(data.forecast);
  by('stRepo').value=c.repo||'';
+ by('stGitHubGuard').checked=c.githubGuard===true;
+ by('stRelease').checked=c.releaseChecks===true;
+ by('gpuAdvice').textContent=data.workload?.gpu?'GPU task available':'CPU recommended';
+ by('gpuWhy').textContent=data.workload?(data.workload.gpu?'The primary commit includes verify:gpu. Check eligible devices and the current rate.':'No verify:gpu script in '+data.workload.sha.slice(0,10)+'. GPU mode adds a hardware probe only.'):'Connect a trusted primary checkout to inspect its GPU task.';
+ by('planFresh').checked=by('cloudFresh').checked;
+ by('ciMessage').textContent='';
  if(!by('stProfile').dataset.userEdited)by('stProfile').value=c.profile||'full';
  by('stUnits').value=c.units??'';
  by('stWorkers').value=String(c.workerLimit||2);
@@ -1151,13 +1181,17 @@ function renderSettings(data){
  by('stContinueOnFail').checked=c.continueOnTestFailure!==false;
  by('stStandardFallback').checked=c.allowStandardFallback!==false;
 
- by('stHookStatus').textContent=(h.status||'unknown').toUpperCase();
- by('stHookStatus').className=badgeClass(h.installed?'INSTALLED':'WARN');
+ const stale=h.status==='mismatched';
+ const invalid=['duplicate','error'].includes(h.status);
+ by('stHookStatus').textContent=stale?'OUTDATED':h.status==='not_installed'?'MANUAL':(h.status||'unknown').toUpperCase();
+ by('hookAdvice').textContent=stale?'An older Studio command is registered. Review both paths before changing it.':h.installed?h.detail:'Manual verification. Start a run with Check Now.';
+ by('hookExpected').textContent=stale?'Current installation · '+h.expectedCommand:'';
+ by('stHookStatus').className=badgeClass(h.status==='installed'?'INSTALLED':'WARN');
  by('stHookPath').textContent=h.path||'~/.gemini/config/hooks.json';
  by('stHookCmd').textContent=h.command||'—';
- by('stHookInstallBtn').textContent=(h.installed&&h.matchesCurrentInstall)?'Reinstall Hook':'Install Hook';
- by('stHookInstallBtn').disabled=false;
- by('stHookRemoveBtn').disabled=!h.installed;
+ by('stHookInstallBtn').textContent=stale?'Reconnect to this Studio':(h.installed&&h.matchesCurrentInstall)?'Reinstall Hook':'Install Hook';
+ by('stHookInstallBtn').disabled=invalid||!m.verified;
+ by('stHookRemoveBtn').disabled=invalid||!h.installed;by('stHookRemoveBtn').textContent='Use manual mode';
 
  by('stManifestBadge').textContent=m.verified?'VERIFIED':'FAILED';
  by('stManifestBadge').className=m.verified?'cGreen':'cRed';
@@ -1187,6 +1221,7 @@ async function triggerCheck(opts={},btn=null,msgEl=null){
   });
   if(btn===by('ovCheckBtn')){by('cloudFresh').checked=false;by('cloudGpu').value='';by('cloudPrice').value='';drawPlan()}
   if(msgEl)msgEl.textContent=res.reused?'Reused verified report '+res.jobId+' · no new runtime.':res.finished?'Verification '+res.state+' · see Test Results.':'Verification started'+(res.jobId?' ('+res.jobId.slice(0,8)+')':'')+'. Tracking live stages…';
+  if(res.jobId)state.selectedJobId=res.jobId;
   await Promise.allSettled([loadOverview(),loadLive()]);
  }catch(e){
   if(msgEl)msgEl.textContent=e.message;
@@ -1245,7 +1280,7 @@ async function loadHistory(loadLatestIntoTests=false){
   setOnline(true);
   renderHistory(d);
   if(loadLatestIntoTests&&d.runs?.length){
-   const target=state.selectedJobId&&d.runs.some(r=>r.id===state.selectedJobId)?state.selectedJobId:(d.runs.find(r=>r.tests)||d.runs[0]).id;
+   const target=state.selectedJobId&&d.runs.some(r=>r.id===state.selectedJobId)?state.selectedJobId:d.runs[0].id;
    await loadTestRun(target);
   }else if(currentView==='tests'){
    renderTestsView();
@@ -1311,7 +1346,7 @@ function refreshActiveView(){
 function bindEvents(){
  by('globalRetryBtn').onclick=()=>{ensureSession(true).catch(()=>{});refreshActiveView()};
  by('ovProfile').onchange=()=>{by('ovProfile').dataset.userEdited='1';drawPlan()};
- by('cloudGpu').onchange=drawPlan;
+ by('cloudGpu').onchange=()=>{by('cloudPrice').value='';drawPlan()};
  by('cloudPrice').oninput=drawPlan;
  by('cloudHardware').onclick=async()=>{
   const el=by('cloudGpu'),msg=by('cloudNotice'),btn=by('cloudHardware');
@@ -1432,6 +1467,7 @@ function bindEvents(){
   try{
    const res=await post('/api/autopilot/settings',{
     compute:by('stCompute').value,workerLimit:Number(by('stWorkers').value),reuse:by('stReuse').checked,
+    githubGuard:by('stGitHubGuard').checked,releaseChecks:by('stRelease').checked,
     profile:by('stProfile').value,
     units:Number(by('stUnits').value),
     rate:Number(by('stRate').value),
@@ -1445,25 +1481,52 @@ function bindEvents(){
   }catch(e){msg.textContent=e.message}
   finally{btn.disabled=false}
  };
- by('stHookInstallBtn').onclick=async()=>{
-  const btn=by('stHookInstallBtn'),msg=by('stHookMsg');
-  btn.disabled=true;msg.textContent='Installing Antigravity Stop hook…';
+ async function changeHook(action){
+  const msg=by('stHookMsg'), h=state.settings.hooks, stale=h.status==='mismatched';
+  const effect=action==='install'?'Automatically send clean commits to Colab at Antigravity Stop. This can consume units.':'Remove the Studio Stop hook and use manual checks.';
+  if(!confirm(effect+'\n'+(stale?'Old command · '+h.command+'\n':'')+'Studio · '+h.expectedCommand))return;
+  const buttons=[by('stHookInstallBtn'),by('stHookRemoveBtn')];
+  buttons.forEach(b=>b.disabled=true);msg.textContent='Updating hook…';
   try{
-   const res=await post('/api/autopilot/hook',{action:'install'});
-   renderSettings(res);
-   msg.textContent='Antigravity Stop hook installed.';
-  }catch(e){msg.textContent=e.message}
-  finally{btn.disabled=false}
+   const res=await post('/api/autopilot/hook',stale?{action,previousCommand:h.command,confirm:true}:{action});
+   renderSettings(res);msg.textContent='Hook updated. Restart Antigravity.';
+  }catch(e){renderSettings(state.settings);msg.textContent=e.message}
+ }
+ by('stHookInstallBtn').onclick=()=>changeHook('install');
+ by('stHookRemoveBtn').onclick=()=>changeHook('remove');
+ by('costPreview').onclick=previewPlan;
+ by('stConfigForm').addEventListener('input',()=>{by('costHint').textContent='Unsaved settings. Preview to refresh estimates.'});
+ by('readCi').onclick=async()=>{
+   const box=by('ciMessage'),btn=by('readCi');btn.disabled=true;box.textContent='Reading GitHub…';
+   try{
+    const r=await get('/api/autopilot/github-readiness');
+    box.textContent=r.sha.slice(0,12)+' · '+r.state+(r.hold?' · eligible for duplicate prevention':'');
+    if(r.id){const link=el('a',null,' View run');link.href=r.url;link.target='_blank';link.rel='noopener noreferrer';box.append(link)}
+   }catch(e){box.textContent=e.message}finally{btn.disabled=false}
  };
- by('stHookRemoveBtn').onclick=async()=>{
-  const btn=by('stHookRemoveBtn'),msg=by('stHookMsg');
-  btn.disabled=true;msg.textContent='Removing Antigravity Stop hook…';
-  try{
-   const res=await post('/api/autopilot/hook',{action:'remove'});
-   renderSettings(res);
-   msg.textContent='Antigravity Stop hook removed.';
-  }catch(e){msg.textContent=e.message}
-  finally{btn.disabled=false}
+ by('planDevices').onclick=async()=>{
+   const select=by('planDevice'),msg=by('planMessage'),btn=by('planDevices');btn.disabled=true;
+   msg.textContent='Checking Colab…';select.replaceChildren(new Option('Use CPU policy',''));by('planPrice').value='';
+   try{
+    const data=await get('/api/autopilot/colab?live=1');
+    for(const key of data.gpuOptions||[])select.add(new Option(key,key));
+    if(data.suggestion && by('stProfile').value!=='quick')select.value=data.suggestion;
+    msg.textContent=data.liveError||(select.value?'Suggested for verify:gpu. Confirm workload fit and current price.':(select.options.length-1)+' eligible GPU options. CPU remains selected.');
+   }catch(e){msg.textContent=e.message}finally{btn.disabled=false}
+ };
+ by('planDevice').onchange=()=>{by('planPrice').value='';by('costHint').textContent='Preview to update estimates.'};
+ by('planUse').onclick=()=>{
+   const key=by('planDevice').value,price=by('planPrice').value;
+   if(key&&(!(Number(price)>0)||by('stProfile').value==='quick')){
+    by('planMessage').textContent='Choose Standard or Full and enter the GPU hourly rate.';return;
+   }
+   const select=by('cloudGpu');
+   select.replaceChildren(new Option('Use CPU policy',''));
+   if(key)select.add(new Option(key,key));
+   select.value=key;by('cloudPrice').value=price;by('cloudFresh').checked=by('planFresh').checked;
+   by('ovProfile').value=by('stProfile').value;by('ovProfile').dataset.userEdited='1';
+   by('ovWorktree').value='';by('planFresh').checked=false;by('planDevice').value='';by('planPrice').value='';
+   drawPlan();location.hash='#overview';
  };
  by('stResetBtn').onclick=async()=>{
   const btn=by('stResetBtn'),msg=by('stResetMsg'),val=by('stResetInput').value.trim();

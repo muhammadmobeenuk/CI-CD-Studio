@@ -1,6 +1,7 @@
 param(
   [int]$Port = 8787,
   [string]$DataDir = (Join-Path $env:LOCALAPPDATA 'RepX-CI-Studio-v17'),
+  [switch]$SkipTelemetry,
   [switch]$Json
 )
 
@@ -51,7 +52,7 @@ if ($null -ne $listenPid) {
     } catch {
       $portConflict = $true
     }
-    if ($running) {
+    if ($running -and -not $SkipTelemetry) {
       try {
         $infraInfo = Invoke-RestMethod -Uri "http://127.0.0.1:$Port/api/infrastructure" -Headers @{ 'X-RepX-Monitor' = '1' } -TimeoutSec 9
       } catch {}
@@ -78,6 +79,10 @@ $legacyTask = Get-ScheduledTask -TaskName 'RepX-DevOps-Studio-V14' -ErrorAction 
 $legacyTaskState = if ($legacyTask) { "$($legacyTask.State)" } else { 'Not registered' }
 $logBytes = if (Test-Path -LiteralPath $LogFile) { (Get-Item -LiteralPath $LogFile).Length } else { 0 }
 
+$guestState = $null
+if ($infraInfo -and $infraInfo.PSObject.Properties['guestTelemetry'] -and $infraInfo.guestTelemetry -and $infraInfo.guestTelemetry.PSObject.Properties['state']) {
+  $guestState = $infraInfo.guestTelemetry.state
+}
 $out = [ordered]@{
   running = $running
   lifecycleState = $lifecycleState
@@ -96,7 +101,7 @@ $out = [ordered]@{
   mode = if ($healthInfo) { $healthInfo.mode } else { $null }
   backgroundState = if ($healthInfo) { $healthInfo.backgroundState } else { $null }
   historyError = if ($healthInfo) { $healthInfo.historyError } else { $null }
-  guestTelemetryState = if ($infraInfo -and $infraInfo.PSObject.Properties['guestTelemetry'] -and $infraInfo.guestTelemetry) { $infraInfo.guestTelemetry.state } else { $null }
+  guestTelemetryState = $guestState
   stoppedAt = if (-not $running -and $stateRecord -and $stateRecord.PSObject.Properties['stoppedAt']) { $stateRecord.stoppedAt } else { $null }
   lastError = if (-not $running -and $stateRecord -and $stateRecord.PSObject.Properties['lastError']) { $stateRecord.lastError } else { $null }
   scheduledTaskState = $taskState

@@ -428,6 +428,7 @@ export async function execute(job, config, token, progress = () => {}, send = fe
         shape: spec.shape,
         expectedGpu: config.gpuKey || null,
         workerLimit: config.workerLimit,
+        releaseChecks:config.releaseChecks===true && options.profile==='full',
         chunkSize: config.chunkMiB * 1048576 || undefined,
         profile: options.profile || 'full',
         maxMinutes: options.maxMinutes ?? config.maxMinutes ?? 60,

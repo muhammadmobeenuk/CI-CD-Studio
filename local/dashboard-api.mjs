@@ -1,3 +1,4 @@
+import {forecast,githubFor,workload,recommend} from '../autopilot/planner.mjs';
 import {brief,gpuKey} from '../autopilot/policy.mjs';
 import { timingSafeEqual } from 'node:crypto';
 import { existsSync, statSync } from 'node:fs';
@@ -316,7 +317,7 @@ function normalizeJobForUi(raw, config) {
     : null;
 
   return {
-    brief:brief(raw),plan:raw.plan,reused:raw.reused===true,
+    brief:brief(raw),plan:raw.plan,github:raw.github,releaseChecks:raw.releaseChecks,reused:raw.reused===true,
     id: raw.id || null,
     state: raw.state || 'UNKNOWN',
     status: raw.status || '',
@@ -592,6 +593,7 @@ export function createDashboardApiHandler(deps = {}) {
     return sanitizePayload({
       ok: true,
       live,gpuOptions,
+      suggestion:recommend(gpuOptions,live && workload(st.repo)?.gpu),
       connection: {
         status: auth.status,
         checkedAt,
@@ -640,6 +642,7 @@ export function createDashboardApiHandler(deps = {}) {
         daily: st.daily ?? null,
         maxMinutes: st.maxMinutes ?? 60,
         timeoutMinutes: st.maxMinutes ?? 60,
+        githubGuard:st.githubGuard===true,releaseChecks:st.releaseChecks===true,
         compute:st.compute,workerLimit:st.workerLimit,reuse:st.reuse,
         shape: st.shape || 'SHAPE_HIGHMEM',
         continueOnTestFailure: st.continueOnTestFailure !== false,
@@ -648,6 +651,8 @@ export function createDashboardApiHandler(deps = {}) {
         pushLocked: true,
       },
       hooks: safeHookSummary(hookRaw),
+      forecast:st.budget?forecast(st,st.budget,api.listJobHistory(50)):null,
+      workload:workload(st.repo),
       manifest,
     });
   }
@@ -782,7 +787,8 @@ export function createDashboardApiHandler(deps = {}) {
             push: 'off',
             profile: st.profile || 'full',
             repo: st.repo || '',
-            compute:st.compute,workerLimit:st.workerLimit,reuse:st.reuse,maxMinutes:st.maxMinutes,rate:st.rate,
+            githubGuard:st.githubGuard===true,releaseChecks:st.releaseChecks===true,
+        compute:st.compute,workerLimit:st.workerLimit,reuse:st.reuse,maxMinutes:st.maxMinutes,rate:st.rate,
             shape: st.shape || 'SHAPE_HIGHMEM',
           },
           auth,
@@ -932,6 +938,25 @@ export function createDashboardApiHandler(deps = {}) {
         return true;
       }
 
+      if(req.method==='GET' && pathname==='/api/autopilot/github-readiness'){
+        const source=workload(api.status().repo);
+        if(!source){send(409,{ok:false,error:'Select a trusted RepX AI checkout first.'});return true;}
+        try{send(200,{ok:true,...await githubFor(source.sha)})}
+        catch{send(503,{ok:false,error:'Cannot read GitHub Actions. Check GitHub CLI authentication and workflow access.'})}
+        return true;
+      }
+      if(req.method==='GET' && pathname==='/api/autopilot/forecast'){
+        const st=api.status(), params=urlObj.searchParams;
+        const c={...st};
+        for(const key of ['daily','rate','units','maxMinutes'])c[key]=Number(params.get(key));
+        c.compute=params.get('compute');
+        c.profile=params.get('profile');
+        c.releaseChecks=c.profile==='full'&&params.get('releaseChecks')==='true';
+        const gpu=params.get('gpu')||'';
+        if(/^SHAPE_(STANDARD|HIGHMEM)\/[a-zA-Z0-9_.-]{1,64}$/.test(gpu))[c.shapeOverride,c.accelerator]=gpu.split('/');
+        send(200,{ok:true,forecast:forecast(c,st.budget,api.listJobHistory(50))});
+        return true;
+      }
       if (req.method === 'GET' && pathname === '/api/autopilot/settings') {
         send(200, await buildSettingsPayload());
         return true;
@@ -1078,7 +1103,13 @@ export function createDashboardApiHandler(deps = {}) {
           send(400, { ok: false, error: 'Action must be install or remove.' });
           return true;
         }
-        api.manageHooks(body.action === 'install');
+        if(body.previousCommand!==undefined){
+          const current=safeHookSummary(api.inspectHooks());
+          if(current.status!=='mismatched'||current.command!==body.previousCommand||body.confirm!==true){
+            send(409,{ok:false,error:'Refresh and review the outdated hook first.'});return true;
+          }
+          api.manageHooks(body.action==='install',current.command);
+        }else api.manageHooks(body.action === 'install');
         send(200, await buildSettingsPayload());
         return true;
       }

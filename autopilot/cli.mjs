@@ -166,7 +166,7 @@ async function runDoctor(args) {
 
   try {
     const cred = verifyStoredCredentialsReadable();
-    checks.push({ name: 'google_credentials', ok: true, detail: `DPAPI encrypted credentials readable (${cred.clientId})` });
+    checks.push({ name: 'google_credentials', ok: true, detail: 'Encrypted credentials readable' });
   } catch (err) {
     healthy = false;
     checks.push({ name: 'google_credentials', ok: false, detail: redactSensitive(err?.message, 250) });
@@ -175,8 +175,8 @@ async function runDoctor(args) {
   const hooks = inspectHooks();
   checks.push({
     name: 'antigravity_hook',
-    ok: hooks.installed && hooks.matchesCurrentInstall,
-    detail: hooks.installed ? (hooks.matchesCurrentInstall ? 'Installed and matches current CLI path' : 'Installed for a different Studio path') : 'Hook not installed',
+    ok: !hooks.parseError && !hooks.otherStudioHooks?.length && (!hooks.installed || hooks.matchesCurrentInstall),
+    detail: hooks.installed ? (hooks.matchesCurrentInstall ? 'Installed and matches current CLI path' : 'Installed for a different Studio path') : 'Manual mode. No Stop hook installed.',
   });
 
   const budget = getBudgetSummary(config);

@@ -249,3 +249,22 @@ progress{width:100%;height:8px;accent-color:var(--green);border-radius:99px}
 .cloudPlan input[type=number]{width:110px}
 .cloudPlan select{max-width:100%}
 .cloudPlan p{max-width:75ch;overflow-wrap:anywhere}
+
+.costPanel{border:1px solid #2f5358;background:linear-gradient(115deg,#102d32,#101e30 73%);border-radius:16px;padding:20px;margin-bottom:18px;color:var(--muted)}
+.costHeading,.costValues{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.costHeading h2{color:var(--text);margin:2px 0 0}
+.costValues{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:18px 0 10px;font-size:13px}
+.costValues strong{display:block;color:var(--green);font-size:clamp(17px,2vw,24px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.costPanel p{margin:6px 0;color:var(--text)}
+.costPanel .costWarn{color:var(--amber)}
+.plannerBox{margin:14px 0;padding:16px;display:grid;gap:12px;min-width:0;overflow-wrap:anywhere}
+.plannerBox h3,.plannerBox p{margin:0}
+.plannerBox label{display:grid;gap:6px;min-width:0}
+.plannerBox select,.plannerBox input[type=number]{width:100%;max-width:100%;min-width:0}
+.plannerBox label.checkRow{display:flex}
+#hookExpected,#stHookCmd,#stHookPath,#ciMessage{overflow-wrap:anywhere}
+#ciMessage a{color:var(--green)}
+@media(max-width:720px){.costValues{grid-template-columns:repeat(2,minmax(0,1fr))}.costPanel{padding:15px}}
+#settings .grid2Compact>*{min-width:0}
+#settings select{max-width:100%;text-overflow:ellipsis}
+#settings .checkRow input[type=checkbox]{width:18px;height:18px;flex-shrink:0;accent-color:var(--green)}

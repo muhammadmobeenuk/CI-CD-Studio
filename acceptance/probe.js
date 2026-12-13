@@ -47,6 +47,13 @@
    for(let i=0;i<10&&!by('evidence').textContent.includes('INVALID');i++)await new Promise(r=>setTimeout(r,50));
    check(by('evidence').textContent.includes('INVALID'),'mismatched report not rejected');
   }
+  if(local){
+   location.hash='settings';
+   for(let i=0;i<20&&by('costReserve').textContent!=='0.312';i++)await new Promise(r=>setTimeout(r,60));
+   check(by('costReserve').textContent==='0.312'&&by('costSlots').textContent==='1','forecast missing');
+   check(!by('settings').hidden&&by('stReuse').checked&&!by('stGitHubGuard').checked,'settings defaults');
+   check(by('planDevices').getBoundingClientRect().width>0,'GPU planner missing');
+  }
   check(!window.studioErrors.length,'script error '+window.studioErrors[0]);
   result('pass');
  }

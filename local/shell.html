@@ -17,7 +17,7 @@
           <path d="m9 10 8 8-8 8m11-1h8M20 11h8" fill="none" stroke="#0c2527" stroke-width="3.4"/>
         </svg>
         <div>
-          <div class="brandTitle">RepX Studio <small id="brandVersion">V19</small></div>
+          <div class="brandTitle">RepX Studio <small id="brandVersion">V19.1</small></div>
           <div class="brandSub">Cloud verification console</div>
         </div>
       </div>
@@ -76,7 +76,7 @@
       </a>
       <a href="#settings" data-tab="settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-        <span>Settings</span>
+        <span>Cloud &amp; Automation</span>
       </a>
       <span class="navDivider" aria-hidden="true"></span>
       <a href="#queue" data-tab="queue" class="navUtil">
@@ -145,7 +145,7 @@
           </div>
         </div>
         <section class="cloudPlan" aria-label="Cloud resources">
-          <div class="cloudLine"><strong id="cloudMode">Colab CPU</strong><span id="cloudReserve"></span><a href="#settings">Edit limits</a></div>
+          <div class="cloudLine"><strong id="cloudMode">Colab CPU</strong><span id="cloudReserve"></span><a href="#settings">Cloud &amp; Automation</a></div>
           <div class="cloudLine"><span id="cloudPolicy"></span><label><input type="checkbox" id="cloudFresh"> Force a fresh run</label></div>
           <details><summary>Use a GPU for this check</summary>
             <p>For GPU-specific workloads. Studio probes NVIDIA hardware and runs verify:gpu when the project supplies it. Check the hourly rate in Colab first.</p>
@@ -363,7 +363,7 @@
             <h2>Test results &amp; diagnostics</h2>
           </div>
           <div class="btnGroup">
-            <button class="btn btnPrimary" id="tsCopyDiagBtn" type="button" disabled>Copy Diagnostics for Antigravity</button>
+            <button class="btn btnPrimary" id="tsCopyDiagBtn" type="button" disabled>Copy short Antigravity report</button>
           </div>
         </div>
 
@@ -818,13 +818,25 @@
     </section>
 
     <!-- SCREEN G: SETTINGS -->
-    <section id="settings" class="view" hidden aria-label="Settings">
+    <section id="settings" class="view" hidden aria-label="Cloud and Automation">
+      <section class="costPanel" aria-label="Compute forecast">
+        <div class="costHeading"><div><div class="eyebrow">COLAB • UTC DAILY BUDGET</div><h2>Compute forecast</h2></div>
+        <button class="btn" type="button" id="costPreview">Preview current settings</button></div>
+        <div class="costValues">
+          <div>Typical run<strong id="costTypical">—</strong></div>
+          <div>Reservation<strong id="costReserve">—</strong></div>
+          <div>Available units<strong id="costAvailable">—</strong></div>
+          <div>Full reservations left<strong id="costSlots">—</strong></div>
+        </div>
+        <p id="costHint" role="status"></p>
+        <small>Local estimates use your rates and limits. Google account balances can differ.</small>
+      </section>
       <div class="grid2">
         <section class="card">
           <div class="panelhead">
             <div>
               <div class="eyebrow">VERIFICATION &amp; BUDGET POLICY</div>
-              <h2>Studio configuration</h2>
+              <h2>Cloud &amp; Automation</h2>
             </div>
           </div>
           <form id="stConfigForm" class="formGrid">
@@ -835,7 +847,9 @@
               </select></label>
               <label>Maximum cloud test workers<select id="stWorkers"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
             </div>
-            <label class="cloudLine"><input type="checkbox" id="stReuse"> Reuse matching full passes for six hours</label>
+            <label class="checkRow"><input type="checkbox" id="stReuse"> Reuse matching full passes for six hours</label>
+            <label class="checkRow"><input id="stGitHubGuard" type="checkbox"><span>Check GitHub before Colab. Hold matching CPU runs while Backend CI is active or has passed in the last six hours.</span></label>
+            <label class="checkRow"><input id="stRelease" type="checkbox"><span>Include release checks on Full runs. Adds multi-tab validation, npm audit and build integrity in Colab.</span></label>
             <small>Enter a conservative hourly rate covering every CPU shape you allow. Studio reserves the full time allowance plus 20%.</small>
             <label>
               <span>Trusted primary repository</span>
@@ -860,11 +874,11 @@
               </label>
               <label>
                 <span>Daily UTC reservation limit</span>
-                <input id="stDaily" type="number" min="0.01" max="100" step="0.01">
+                <input id="stDaily" type="number" min="0.01" max="20" step="0.01">
               </label>
               <label>
                 <span>Cloud run timeout (minutes)</span>
-                <input id="stTimeoutMin" type="number" min="5" max="90" step="1">
+                <input id="stTimeoutMin" type="number" min="5" max="180" step="1">
               </label>
             </div>
             <label class="checkRow">
@@ -889,6 +903,19 @@
               <h2>GitHub policy &amp; Antigravity hook</h2>
             </div>
           </div>
+          <div class="policyBox plannerBox">
+            <div class="eyebrow">ACCELERATOR • ON DEMAND</div>
+            <h3 id="gpuAdvice">CPU recommended</h3>
+            <p class="small" id="gpuWhy"></p>
+            <div class="btnGroup"><button type="button" class="btn" id="planDevices">Find eligible GPUs</button>
+            <button type="button" class="btn" id="planUse">Apply to Overview</button></div>
+            <div class="grid2Compact">
+              <label>One-run hardware<select id="planDevice"><option value="">Use CPU policy</option></select></label>
+              <label>GPU units / hour<input id="planPrice" min="0.01" step="0.01" type="number" placeholder="Enter current rate"></label>
+            </div>
+            <label class="checkRow"><input id="planFresh" type="checkbox"><span>Force a fresh run once</span></label>
+            <p class="small" id="planMessage" role="status">Apply after saving your CPU settings. Review the run in Overview before starting.</p>
+          </div>
           <div class="policyBox" id="stPushCard">
             <div class="meterRow">
               <strong>GitHub Delivery Policy</strong>
@@ -897,13 +924,18 @@
             <p class="small">Auto-push cannot be enabled from the local Studio UI. Passing runs produce local verification reports only.</p>
           </div>
 
+          <div class="policyBox plannerBox">
+            <strong>GitHub Backend CI</strong><p class="small">Check the primary checkout without starting a runner. Required GitHub reviews and checks remain separate.</p>
+            <button class="btn" id="readCi" type="button">Inspect this commit</button>
+            <p id="ciMessage" role="status"></p>
+          </div>
           <div class="hookBox" id="stHookCard">
             <div class="meterRow">
               <strong>Antigravity Stop Hook</strong>
               <span class="badge" id="stHookStatus">Checking</span>
             </div>
-            <p class="small mono" id="stHookPath">~/.gemini/config/hooks.json</p>
-            <p class="small mono" id="stHookCmd">—</p>
+            <p class="small" id="hookAdvice"></p><p class="small mono" id="stHookPath">~/.gemini/config/hooks.json</p>
+            <p class="small mono" id="stHookCmd">—</p><p class="small mono" id="hookExpected"></p>
             <div class="btnGroup">
               <button class="btn btnPrimary" id="stHookInstallBtn" type="button">Install Hook</button>
               <button class="btn btnDanger" id="stHookRemoveBtn" type="button">Remove Hook</button>

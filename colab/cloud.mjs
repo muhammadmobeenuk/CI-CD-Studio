@@ -824,6 +824,7 @@ DIGEST = ${JSON.stringify(ctx.digest)}
 SHAPE = ${JSON.stringify(ctx.shape)}
 GPU = ${JSON.stringify(ctx.gpu || '')}
 WORKER_CAP = ${JSON.stringify(ctx.workers || 2)}
+RELEASE_CHECKS = ${ctx.releaseChecks?'True':'False'}
 TARGET = ${JSON.stringify(ctx.target)}
 PROFILE = ${JSON.stringify(ctx.profile)}
 ZIP_PATH = Path(${JSON.stringify(ctx.remoteZip)})
@@ -1375,6 +1376,17 @@ elif browser_info.get('status') == 'blocked' and not browser_info.get('browserIn
 else:
     code, secs, out, timed_out = run_cmd(['node', '--import', 'tsx', 'scripts/verification/verify-city-arena-responsive-ux.ts'], timeout_sec=900)
     accepted = 'FINAL VERDICT: ACCEPTED' in out
+    extra_results = []
+    if RELEASE_CHECKS and accepted and code == 0 and not timed_out:
+        for label,command in [('multi-tab',['node','--import','tsx','scripts/verification/verify-city-arena-multitab-locks.ts']),('dependency audit',['npm','audit','--audit-level=high']),('build integrity',['npm','run','check:build'])]:
+            code, elapsed, detail, timed_out = run_cmd(command,timeout_sec=600)
+            secs += elapsed
+            extra_results.append(dict(name=label,exitCode=code,seconds=elapsed))
+            if code or timed_out:
+                out = label + ' failed • ' + detail[-900:]
+                accepted = False
+                break
+    meta['releaseChecks'] = extra_results
     if timed_out:
         st = 'timeout'
     elif code == 0 and accepted:
@@ -1385,9 +1397,9 @@ else:
     stage = dict(
         id='11-responsive', name='responsive', label='Responsive UX Verification', order=11,
         status=st, exitCode=code, seconds=secs,
-        summary='Responsive UX verification ACCEPTED' if st == 'passed' else f'Responsive UX verification {st} (exit {code})',
+        summary=('Responsive UX and release checks passed' if RELEASE_CHECKS else 'Responsive UX verification ACCEPTED') if st == 'passed' else ((extra_results[-1]['name'] if extra_results else 'Responsive UX')+f' {st} (exit {code})'),
         reason=r_res['reason'],
-        details=dict(**r_res, tail=out[-1000:]),
+        details=dict(**r_res, releaseResults=extra_results, tail=out[-1000:]),
     )
 meta['responsive'] = r_res
 upsert_stage(meta, stage)
@@ -1491,6 +1503,7 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
     digest: receipt.digest,
     shape,
     gpu: options.expectedGpu || '',
+    releaseChecks:options.releaseChecks===true && profile==='full',
     workers: [1,2,3,4].includes(options.workerLimit)?options.workerLimit:2,
     target,
     profile,
@@ -1668,6 +1681,10 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
           remoteReportObj.digest === receipt.digest,
         'Downloaded Schema 4 report failed identity validation'
       );
+      if(ctx.releaseChecks && remoteReportObj.state==='finished'){
+        const gates=remoteReportObj.releaseChecks;
+        check(Array.isArray(gates)&&gates.length===3&&['multi-tab','dependency audit','build integrity'].every((name,i)=>gates[i]?.name===name&&gates[i].exitCode===0),'Missing release evidence');
+      }
       s12Stage.seconds = Math.round(((Date.now() - t12) / 1000) * 100) / 100;
     } catch (err) {
       s12Stage = {

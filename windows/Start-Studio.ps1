@@ -7,6 +7,7 @@ param(
   [int]$MaxLogBytes = 2097152,
   [switch]$SupervisorWorker,
   [string]$InstanceId = '',
+  [switch]$NoBackground,
   [switch]$Open
 )
 
@@ -90,6 +91,7 @@ if ($SupervisorWorker) {
       "--studio-root=`"$StudioDir`""
     )
 
+    if ($NoBackground) { $nodeArgs += '--no-background' }
     $proc = Start-Process -FilePath $nodeCmd.Source -ArgumentList $nodeArgs -WorkingDirectory $StudioDir -WindowStyle Hidden -RedirectStandardOutput $LogFile -RedirectStandardError $ErrLogFile -PassThru
     $childInfo = Get-StudioProcessInfo $proc.Id
     $nowIso = (Get-Date).ToUniversalTime().ToString('o')
@@ -214,7 +216,15 @@ if ($null -ne $listenPid) {
 if (Test-Path -LiteralPath $StopFlag) { Remove-Item -LiteralPath $StopFlag -Force -ErrorAction SilentlyContinue }
 
 $newInstanceId = [guid]::NewGuid().ToString()
-$cmdLine = "powershell.exe -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File `"$PSCommandPath`" -Port $Port -DataDir `"$DataDir`" -MaxRestarts $MaxRestarts -RestartWindowSeconds $RestartWindowSeconds -MaxLogBytes $MaxLogBytes -InstanceId `"$newInstanceId`" -SupervisorWorker"
+$powerShellPath = Join-Path $PSHOME 'powershell.exe'
+# WMI starts a separate process without inheriting the caller's environment.
+$policyArg = ''
+if ($NoBackground -and (Get-ExecutionPolicy -Scope Process) -eq 'RemoteSigned' -and (Get-ExecutionPolicy) -eq 'RemoteSigned') {
+  $configured = @(Get-ExecutionPolicy -List | Where-Object { $_.Scope -ne 'Process' -and $_.ExecutionPolicy -ne 'Undefined' })
+  if ($configured.Count -eq 0) { $policyArg = ' -ExecutionPolicy RemoteSigned' }
+}
+$cmdLine = "`"$powerShellPath`"$policyArg -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -File `"$PSCommandPath`" -Port $Port -DataDir `"$DataDir`" -MaxRestarts $MaxRestarts -RestartWindowSeconds $RestartWindowSeconds -MaxLogBytes $MaxLogBytes -InstanceId `"$newInstanceId`" -SupervisorWorker"
+if ($NoBackground) { $cmdLine += ' -NoBackground' }
 if ($Supervised) { $cmdLine += ' -Supervised' }
 
 $cim = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $cmdLine; CurrentDirectory = $StudioDir }

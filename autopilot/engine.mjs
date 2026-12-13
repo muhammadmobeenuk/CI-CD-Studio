@@ -1,3 +1,4 @@
+import {githubFor} from './planner.mjs';
 import {resourcePlan,evidenceKey,reusable} from './policy.mjs';
 import {readEvidence,recordEvidence} from './history-index.mjs';
 import {createHash} from 'node:crypto';
@@ -452,8 +453,9 @@ export async function processJob(config, store, services = {}, manual = false, o
       const plan=resourcePlan(config,profile,{...options,maxMinutes});
       const manifest=createHash('sha256').update(readFileSync(join(app,'RELEASE-MANIFEST.json'))).digest('hex');
       item.plan=plan;
+      item.releaseChecks=profile==='full' && config.releaseChecks===true;
       item.manifest=manifest;
-      item.evidenceKey=evidenceKey(s,plan,profile,{...options,continueOnTestFailure},manifest);
+      item.evidenceKey=evidenceKey(s,plan,profile,{...options,continueOnTestFailure,releaseChecks:item.releaseChecks,allowFallback:config.allowStandardFallback!==false},manifest);
       item.subset=Boolean(options.baseRef||options.changedFiles?.length);
       if(!options.fresh && config.reuse!==false && !item.subset && profile==='full'){
         const prior=readEvidence(read,item.evidenceKey);
@@ -462,6 +464,12 @@ export async function processJob(config, store, services = {}, manual = false, o
           write('latest.json',reused);
           return reused;
         }
+      }
+      if(config.githubGuard && !options.fresh && !plan.accelerator && !item.subset && !item.releaseChecks){
+        progress('Checking GitHub for the same commit');
+        try{item.github=await (services.githubFor||githubFor)(s.sha)}
+        catch{item.github={unavailable:true};throw new Blocked('GitHub status unavailable. Check gh authentication or explicitly request a fresh cloud run.')}
+        if(item.github.hold)throw new Blocked('Cloud run held. GitHub Backend CI '+item.github.state+' for this SHA. '+item.github.url+' · No Studio pass issued. Force a fresh run for independent evidence.');
       }
       write('reuse/'+item.evidenceKey+'.json',null);
       config={...config,shape:plan.shape,rate:plan.rate,workerLimit:plan.workers,chunkMiB:plan.chunkMiB,
@@ -599,6 +607,12 @@ export async function processJob(config, store, services = {}, manual = false, o
     item.status = e instanceof Blocked || e instanceof StudioError ? redactSensitive(e.message, 500) : category;
     item.errorCode = classified.code;
     item.category = classified.category;
+    if(item.github?.hold||item.github?.unavailable){
+      item.state='BLOCKED';
+      item.errorCode=item.github.hold?'GITHUB_DUPLICATE':'GITHUB_UNAVAILABLE';
+      item.category='github';
+      item.remediation=item.github.hold?'Review the matching GitHub run.':'Check gh auth status or turn off the optional GitHub guard.';
+    }
     item.remediation = classified.remediation;
     if (!manual && !item.key && previous?.status === item.status) {
       if (reserved) {
@@ -687,10 +701,12 @@ export async function start(payload, manual = false, options = {}) {
     const resolved = resolveTargetRepo(config, targetPath);
     const s = identify(resolved.repo);
     const commitKey = [s.branch || 'DETACHED', s.head].join(':');
-    const repoKey = resolved.repo.toLowerCase() + '::' + commitKey;
+    const repoKey = resolved.repo.toLowerCase() + '::' + commitKey + '::' +
+      [config.profile||'full',config.compute||config.shape,config.workerLimit||2,!!config.releaseChecks,!!config.githubGuard].join(':');
     const hookState = readHookState();
     const conv = hookState.conversations[convId] || { repairsIssued: 0, limitNotified: false, lastKey: null };
     const last = load('latest.json');
+    if(last?.category==='github' && last.key===commitKey && samePath(last.worktree||last.repo,resolved.repo))return null;
 
     if (!s.status && (commitKey === config.baseline || hookState.verifiedKeys[repoKey] || (last?.key === commitKey && samePath(last?.worktree || last?.repo, resolved.repo)))) {
       return null;
@@ -707,6 +723,7 @@ export async function start(payload, manual = false, options = {}) {
       allowDetached: resolved.allowDetached,
     });
     if (!record) return null;
+    if(record.category==='github')return null;
 
     if (record.state === VERDICTS.PASS) {
       hookState.conversations[convId] = { repairsIssued: 0, limitNotified: false, lastKey: commitKey, updatedAt: now() };
@@ -787,6 +804,8 @@ export function listJobHistory(limit = 50) {
         profile: data.profile || data.target || null,
         delivery: data.delivery || null,
         seconds: data.seconds ?? null,
+        runtimeSeconds:data.runtimeSeconds,actualShape:data.actualShape,plan:data.plan,releaseChecks:data.releaseChecks,
+        testFailures:data.failures?.length||0,
         tests: data.tests || null,
         backendTests: data.backendTests || null,
         browser: data.browser || null,
@@ -848,14 +867,22 @@ export function compareJobs(idA, idB) {
   };
 }
 
-export function manageHooks(enable) {
+export function manageHooks(enable,previousCommand=null) {
   const dir = join(homedir(), '.gemini', 'config');
   const path = join(dir, 'hooks.json');
   mkdirSync(dir, { recursive: true });
   const before = existsSync(path) ? readFileSync(path, 'utf8') : null;
   const hooks = JSON.parse((before ?? '{}').replace(/^\uFEFF/, ''));
   requireOk(hooks && typeof hooks === 'object' && !Array.isArray(hooks), 'Existing hooks.json is not a JSON object.');
-  if (hooks[HOOK_NAME]) {
+  if(previousCommand!==null){
+    const old=hooks[HOOK_NAME], entry=old?.Stop?.[0];
+    requireOk(!existsSync(join(home,'running')) && typeof previousCommand==='string' && previousCommand.length>0 &&
+      Object.keys(old||{}).length===1 && Array.isArray(old?.Stop) && old.Stop.length===1 && entry?.type==='command' &&
+      entry.command===previousCommand && previousCommand!==HOOK_COMMAND &&
+      /"[^"]+[\\/]autopilot[\\/]cli\.mjs" hook$/i.test(previousCommand) &&
+      Object.keys(entry).every(k=>['type','command','timeout'].includes(k)),
+      'Hook changed or contains custom actions. Review the original installation.');
+  } else if (hooks[HOOK_NAME]) {
     requireOk(
       hooks[HOOK_NAME].Stop?.[0]?.command === HOOK_COMMAND,
       'Another Studio hook exists. Remove it from its original installation.'
@@ -930,6 +957,12 @@ export function updateSettings(patch = {}) {
   if (patch.profile !== undefined) {
     requireOk(['quick', 'standard', 'full'].includes(patch.profile), 'Invalid profile.');
     next.profile = patch.profile;
+  }
+  for(const field of ['githubGuard','releaseChecks']){
+    if(patch[field]!==undefined){
+      requireOk(typeof patch[field]==='boolean','Invalid verification preference.');
+      next[field]=patch[field];
+    }
   }
   if(patch.compute!==undefined){
     requireOk(['auto','standard','high'].includes(patch.compute),'Choose a CPU policy.');
@@ -1014,6 +1047,7 @@ export function status() {
     repo: c?.repo || null,
     trustedWorktrees: c?.trustedWorktrees || [],
     profile: c?.profile || 'full',
+    githubGuard:c?.githubGuard===true,releaseChecks:c?.releaseChecks===true,
     compute:c?.compute||(c?.shape==='SHAPE_STANDARD'?'standard':'high'),workerLimit:c?.workerLimit||2,reuse:c?.reuse!==false,
     shape: c?.shape || 'SHAPE_HIGHMEM',
     allowStandardFallback: c?.allowStandardFallback !== false,
