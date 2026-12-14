@@ -1415,7 +1415,7 @@
     {
       "path": "tests/studio-lifecycle.test.mjs",
       "bytes": 10566,
-      "sha256": "f73b3d0307c1d49936ec1020b307af41c09c822249af80c22e0ed5ea72854fef"
+      "sha256": "f2c818a6d95b8ec9615ed7eda23e012868d4ecd2d4bad5aee63cc87782132e7b"
     },
     {
       "path": "tests/v14-identity.test.mjs",
