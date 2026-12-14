@@ -1,8 +1,8 @@
 import {archive,prepare,cacheReview} from '../centre/artifacts.mjs';
 import {home} from '../autopilot/account.mjs';
-import {batch,register,proposal,run,order,ensure} from '../centre/projects.mjs';
+import {batch,register,proposal,run,order,ensure,project,inspect} from '../centre/projects.mjs';
 import {store,integrity,atomic,record} from '../centre/store.mjs';
-import {capture,handoff,backup,restoreDrill,authenticate} from '../centre/control.mjs';
+import {capture,handoff,backup,restoreDrill,authenticate,review} from '../centre/control.mjs';
 import {ownerAlive} from '../autopilot/state-io.mjs';
 import {verifyRelease} from './verify-release.mjs';
 const [cmd,id,a,...args]=process.argv.slice(2);
@@ -23,6 +23,8 @@ try{
  result=reconcile(home,a);break;
  }
  case 'draft':result=prepare(home,id,a);break;
+ case 'evidence':{const {evidenceReview}=await import('../centre/assurance.mjs');const info=inspect(project(home,id));const last=store(home,db=>JSON.parse(db.prepare("SELECT body FROM audit WHERE kind='RUN' AND json_extract(body,'$.project')=? ORDER BY seq DESC LIMIT 1").get(id)?.body||'null'),true);result=evidenceReview(info,last);if(!result.ok)process.exitCode=1;break;}
+ case 'route':result=proposal(home,id).routing;break;
  case 'cache':ensure(!a||a==='--prune'&&args[0],'Use cache ID or cache ID --prune DIGEST');result=cacheReview(home,id,args[0]);break;
  case 'archive':ensure(args.includes('--reviewed-source'),'Review all source content for secrets first');result=archive(home,id,a);break;
  case 'register':result=register(home,id,a,args);break;
@@ -34,6 +36,7 @@ try{
  case 'queue':result=store(home,db=>order(db.prepare('SELECT id,deps FROM projects').all(),Object.fromEntries(db.prepare("SELECT json_extract(body,'$.project') project,max(at) at FROM audit WHERE kind='RUN' GROUP BY project").all().map(x=>[x.project,x.at]))),true);break;
  case 'handoff':result=handoff(home,id,a,args[0]);break;
  case 'review':result=capture(home);break;
+ case 'recovery-plan':{const {recoveryPlan}=await import('../centre/recovery-plan.mjs');ensure(!id||(id==='--confirm'&&/^[a-f0-9]{64}$/.test(a)&&!args.length),'Use recovery-plan or recovery-plan --confirm TOKEN');result=recoveryPlan(home,h=>review(h,{includeIdentity:true}),a);break;}
  case 'audit':result=store(home,integrity,true);break;
  case 'backup':result=backup(home);break;
  case 'restore-drill':result=restoreDrill(id,a,args[0]);break;

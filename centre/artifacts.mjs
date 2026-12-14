@@ -1,7 +1,8 @@
 import {join} from 'node:path';
 import {existsSync,lstatSync,readFileSync,readdirSync,mkdirSync,unlinkSync,writeFileSync} from 'node:fs';
 import {hash} from './intelligence.mjs';
-import {ensure,git,identify,project} from './projects.mjs';
+import {ensure,git,identify,project,inspect} from './projects.mjs';
+import {evidenceReview} from './assurance.mjs';
 import {store,atomic,record,integrity} from './store.mjs';
 import {execFileSync,spawnSync} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
@@ -68,9 +69,9 @@ export function prepare(home,id,runId){
  return store(home,db=>atomic(db,()=>{
  integrity(db);
  const run=JSON.parse(db.prepare("SELECT body FROM audit WHERE kind='RUN' AND json_extract(body,'$.project')=? ORDER BY seq DESC LIMIT 1").get(id)?.body||'null');
- ensure(run?.id===runId&&run.sha===rev.sha&&run.scope==='local'&&run.state==='PASS'&&run.stages.length>1&&run.stages.every(g=>g.state==='PASS'),'Latest full local checks required');
+ ensure(run?.id===runId&&run?.stages?.length>1&&evidenceReview(inspect(p),run).ok,'Latest full local checks with exact mandatory gate identity required');
  const changes=git(p.root,'diff-tree','--root','--no-commit-id','--stat','--shortstat','-r',rev.sha).split('\n').at(-1);
- const packet={id:randomUUID(),project:id,sha:rev.sha,run:runId,changes:/^[0-9a-z ,()+-]*$/.test(changes)?changes:null,gates:run.stages.map(g=>g.id),state:'REVIEW_REQUIRED',approval:false,delivery:false};
+ const packet={id:randomUUID(),project:id,sha:rev.sha,run:runId,planDigest:run.planDigest,changes:/^[0-9a-z ,()+-]*$/.test(changes)?changes:null,gates:run.stages.map(g=>g.id),state:'REVIEW_REQUIRED',approval:false,delivery:false};
  const digest=record(db,'PR_DRAFT',packet);
  return {...packet,digest};
  }));
@@ -94,11 +95,9 @@ export function cacheReview(home,id,token){
  const digest=hash(JSON.stringify([id,entries]));
  if(token){
  ensure(token===digest,'Cache inventory changed');
- for(const e of entries){
- const file=join(dir,e.name),s=lstatSync(file);
- ensure(s.isFile()&&s.nlink===1&&s.mtimeMs===e.mtime&&s.size===e.size&&s.size<=128*1024**2&&hash(readFileSync(file))===e.name.slice(0,-4),'Modified archive');
- unlinkSync(file);
- }
+ const checked=e=>{const file=join(dir,e.name),s=lstatSync(file);ensure(s.isFile()&&s.nlink===1&&s.mtimeMs===e.mtime&&s.size===e.size&&s.size<=128*1024**2&&hash(readFileSync(file))===e.name.slice(0,-4),'Modified archive');return file};
+ for(const e of entries)checked(e);
+ for(const e of entries)unlinkSync(checked(e));
  store(home,db=>atomic(db,()=>record(db,'PRUNE',{project:id,count:entries.length,digest})));
  }
  return {expired:entries.length,bytes:entries.reduce((n,e)=>n+e.size,0),digest,applied:!!token};

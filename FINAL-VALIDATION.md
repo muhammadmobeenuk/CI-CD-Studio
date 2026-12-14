@@ -1,16 +1,16 @@
-# V21.0 Preview 2 validation
+# V21.0.0-preview.4 — engineering verification
 
-The input package is the user-accepted Preview 1 release with manifest SHA-256 d590e6b1b697fdcaad39e1db256be1eb611d8ba815e36b3188742c781a2622a4. The user reported 426 Windows passes for that version. These results do not transfer to Preview 2.
+## Baseline
+Exact V21.0.0-preview.3 ZIP (manifest SHA-256 693e7e8ce28063289ee21ba05621c7ac0e18cc9130220d3dce3adf5d0d925f77). Its Windows 462/462 tests, 90/90 browser layouts and local operational acceptance are prior-version evidence supplied by the operator; not credited to Preview 4.
 
-## Linux evidence
+## Executed for Preview 4
+- Linux Node.js 22.16.0 full regression: 481 tests, 477 passed, 0 failed, 4 skipped (Windows-only), 0 cancelled and 0 todo, exit 0. Runtime 43.663 seconds. First full run found a stale release title; fixed it and reran the full suite.
+- 19 new tests passed; existing 30-view DOM harness passed in the regression. The source/frontend consistency check passed.
+- Actual isolated Linux controlled upgrade: start the original Preview 3 supervisor, apply the new release, verify all 376 shipped files, start the new supervisor and confirm MATCH, stop cleanly, restore the verified backup, verify all 373 original files, start Preview 3 with MATCH, then stop.
+- Actual isolated Linux post-replacement recovery: started Preview 3, replaced only the fixture's application bytes with Preview 4, obtained exact known-version migration review token, confirmed native migration, verified no blockers, started Preview 4 with MATCH, then stopped cleanly. This exercises the native migration engine, not a Windows interactive prompt.
+- No real profile state, paid services, Google credentials, Colab allocation, GitHub write, merge or deployment used.
 
-- The Preview 2 suite has 443 cases including 17 new installer and failure-mode checks. Linux passed 439 with zero failures. Four Windows lifecycle tests were skipped.
-- An isolated Preview 1 managed supervisor was started and migrated by the checkout upgrade engine. Preview 2 started with matching identity. A rollback from the verified snapshot restored the original tree byte for byte.
-- Real Qt WebEngine 5.15.2 on Linux rendered all 30 Command Centre views at 1440, 820 and 390 CSS pixels. Empty and seeded profiles were exercised separately. No horizontal document overflow was observed. The palette opened at each width. The seeded diagnostic filter, supervisor panel and installation progress state were exercised. This is a layout and interaction smoke test, not a visual or WCAG certification.
-- The separate Windows acceptance harness uses Edge with Playwright. No network services, hosted CI or cloud allocations are required by the installer. Tests run trusted bundled code and use local temporary fixtures.
+## Required on Windows before acceptance
+Use Node 24+, the managed isolated Python/Playwright 1.66.0 environment and Edge. Require all 481 tests to pass with zero skips, 90/90 browser layouts and local operational receipt with the matching managed supervisor. Preview 4's Windows script-marker approval, interactive same-version resume flow and actual browser tests have not been executed in this Linux environment. Live doctor can be performed separately or after START with explicit LIVE confirmation. A live doctor verifies connectivity, not full cloud recovery.
 
-## Open gates
-
-The Windows script stream scan, execution policy behaviour, interactive wizard, Windows supervisor and Edge acceptance need confirmation on your workstation. No real user state was changed. Unexpected power loss, simultaneous non-cooperating writes, live Colab recovery, remote agent dispatch and external delivery remain outside this verification. The app upgrade transaction protects cooperating processes and compares files before replacement. It cannot guarantee an atomic filesystem-wide swap. The installation progress display is a last-observation report. After an interruption use transaction status and verified backups as the authority.
-
-Preview 2 covers the requested installation phase. The wider roadmap remains open. docs/ROADMAP.csv is the inherited Preview 1 planning inventory. No stable release or independent security certification is claimed.
+This is not an RC or a production certificate. See docs/CONSOLIDATED-SCOPE.md for the implemented changes and outstanding live-provider, agent, security, performance, UX and release work. The 206-item roadmap is not complete. No new production-readiness score is assigned from test counts alone.

@@ -1,3 +1,4 @@
+import {assessment,checkpointEvidence} from './recovery-plan.mjs';
 import {randomUUID,verify} from 'node:crypto';
 import {join,resolve} from 'node:path';
 import {readFileSync,existsSync,mkdirSync,openSync,closeSync,writeFileSync,fsyncSync} from 'node:fs';
@@ -10,7 +11,7 @@ import {store,atomic,record,integrity} from './store.mjs';
 import {git,identify,ensure,project} from './projects.mjs';
 import {recovery,hash} from './intelligence.mjs';
 
-export function review(home){
+export function review(home,{includeIdentity=false}={}){
  const read=n=>readState(join(home,n+'.json'));
  const job=read('latest'),owner=read('running/owner'),cancel=read('cancel'),pending=read('pending'),config=read('config')||{};
  const budget=getBudgetSummary(config,{homeDir:home});
@@ -22,7 +23,7 @@ export function review(home){
  const decision=recovery({job,owner,cancel,pending,reservation:budget.activeReservation,events,alive:ownerAlive(owner?.pid),head});
  const reliability=inspectReliability(home);
  if((!reliability.ok||budget.activeRuntimes.length||budget.failedCleanups.length||existsSync(join(home,'running'))||cancel)&&['IDLE','TERMINAL'].includes(decision.state))decision.state='REVIEW';
- return {decision,checks:reliability.checks,events:events.map(({stage,state,at})=>({stage,state,at})),budget:{spent:budget.estimatedSpentToday,remaining:Math.min(budget.estimatedRemainingDaily,budget.estimatedRemainingAllowance),held:budget.activeReservation?.estimatedUnits??null,rate:budget.ratePerHour,configured:!!config.enabled},jobId:reliability.jobId};
+ return {decision,...(includeIdentity?{identityEvents:events}:{}),recoveryPlan:assessment(decision,checkpointEvidence(job,events)),checks:reliability.checks,events:events.map(({stage,state,at})=>({stage,state,at})),budget:{spent:budget.estimatedSpentToday,remaining:Math.min(budget.estimatedRemainingDaily,budget.estimatedRemainingAllowance),held:budget.activeReservation?.estimatedUnits??null,rate:budget.ratePerHour,configured:!!config.enabled},jobId:reliability.jobId};
 }
 export function capture(home){
  const r=review(home),payload={job:r.jobId,...r.decision};

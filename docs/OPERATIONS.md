@@ -48,3 +48,5 @@ For a terminal CANCELLED CPU job with matching history, confirmed release, outst
 - node tools/centre.mjs cache repx previews cache entries over 30 days old. Add --prune DIGEST only after review. Unknown files are preserved.
 
 The summary worker limits each local/cloud history selection to 200 records. Analytics use observed results only. Pass rate counts PASS and FAIL. Recovery intervals measure first failure to next pass per project, scope and route. Estimates use median successful full cloud observations across the selected profile. They do not establish the provider balance. Historical rows and archived reports remain private. Access is scoped to the selected Studio profile, not per operating-system user inside that profile.
+
+Preview 3: recovery-plan compares the exact local checkpoint metadata and journal, and records a review-only acknowledgment after token confirmation. It does not verify provider-side data, dispatch, release resources or certify completion. The new inspector explicitly shows whether local identity is corroborated.

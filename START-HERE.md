@@ -1,43 +1,18 @@
-# RepX Studio 21.0.0-preview.2
+# RepX Studio V21.0 Preview 4 — consolidated engineering candidate
 
-This Windows candidate upgrades the exact 21.0.0-preview.1 checkout. Keep the accepted Preview 1 ZIP, private profile backups and the printed rollback path. Use a normal non-administrator PowerShell session. The new wizard does not run a cloud job, change Windows policies or remove download markers.
+Upgrade only from the exact accepted Preview 3 manifest. Keep the Preview 3 ZIP and separately back up private profile data. Use normal non-admin PowerShell, Node 24+, Git, managed isolated Python/Playwright 1.66.0 and Microsoft Edge. Do not overwrite a running installation.
 
-## Recommended path for your Windows installation
-
-1. Extract this ZIP to a new folder such as D:\WorkStation\Studio-P2-Installer. Keep it separate from D:\WorkStation\CI-CD-Studio. Run all setup commands from the extracted installer, never from the destination.
-2. Have Node 24+, Git, Python 3 with the Playwright module visible to isolated Python, and Microsoft Edge installed. No dependencies are downloaded automatically. Finish active jobs and temporarily pause any independent scheduled launchers. Leave an idle managed Preview 1 supervisor running if desired.
-3. Open Setup-V21.cmd and choose upgrade, then enter the checkout path. Alternatively use the following commands one at a time.
+Extract this package to a new folder (for example `D:\WorkStation\Studio-Consolidated-Installer`). Pause Antigravity automation and independent launchers; finish active jobs. From the new folder run:
 
 ~~~powershell
-Set-Location 'D:\WorkStation\Studio-P2-Installer'
 node tools/verify-release.mjs
-node tools/setup.mjs inspect 'D:\WorkStation\CI-CD-Studio'
 node tools/setup.mjs upgrade 'D:\WorkStation\CI-CD-Studio'
 ~~~
 
-Review the inspected profiles. Type UPGRADE only when the target and affected supervisors are correct. The wizard stops matching idle supervisors through their own verified launcher, snapshots the application files, installs Preview 2 and runs checks. It offers START for the primary profile only after acceptance. Secondary profiles stay stopped. A failed acceptance attempts verified application rollback and leaves the supervisor stopped. Preserve any backup and transaction records if a rollback is blocked.
+The wizard verifies the package and reviewable scripts, prompts PREPARE if needed, UPGRADE for an actual migration, and prepares the destination scripts after applying the verified files. It validates integrity, frontend, Windows scripts, full regression and 90 browser layouts. Type START to start and verify the primary supervisor; type LIVE only if you want read-only live account checks. No runtime allocation. If the target already has this exact version, it instead resumes in the destination (no new backup or file overwrite). If already installed, use `node tools/setup.mjs complete` there. Do not accept an unknown owner, foreign port, unsafe script policy or untrusted package. Manifest verification does not prove publisher authenticity.
 
-If the package has Windows download markers, policy restrictions, a parsing issue, a foreign port or an uncertain owner, stop and review the message. Obtain a trusted distribution permitted by your Windows policy. The wizard never bypasses those protections. Script inspection checks the shipped manifest inventory only. Package hashes do not authenticate the publisher.
+A failed actual upgrade acceptance attempts application-file rollback. For an interrupted transaction run `node tools/setup.mjs rollback 'D:\WorkStation\CI-CD-Studio'` from this separate installer; for a completed upgrade supply the printed backup directory as the third argument. Type RESTORE after review. It does not restore profile data. Do not delete transaction or backup records. An already-copied installation has no automatically reconstructed prior snapshot.
 
-## Other supported actions
+After offline acceptance and START, inspect http://127.0.0.1:8795/centre. `node tools/setup.mjs operational` checks the persisted offline receipt and running build. `node autopilot/cli.mjs doctor --live` separately verifies account connectivity without allocating a job. `node tools/centre.mjs route PROJECT` and `node tools/centre.mjs evidence PROJECT` are local review commands, not execution or delivery authorization.
 
-- For a fresh Windows folder choose install and specify a nonexistent directory under an existing parent. A failed fresh acceptance leaves that new folder for inspection. It does not overwrite another installation.
-- To run acceptance alone, open the installed folder and run node tools/setup.mjs accept. It checks integrity, frontend, Windows script readiness, 443 tests and a real browser pass. The Windows gate requires zero skipped tests. This does not certify Colab or your live account.
-- Open http://127.0.0.1:8795/centre#v24 for the last setup record and supervisor status, #v17 for incidents and #v28 for diagnostics. Use Refresh after changes. The wizard shows progress in the terminal while Studio is stopped.
-- For rollback from the extracted preview run node tools/setup.mjs rollback 'D:\WorkStation\CI-CD-Studio'. An interrupted transaction is detected automatically. For a completed upgrade supply the printed backup directory when prompted. Type RESTORE to confirm. The restored build remains stopped. Verify it before restarting with node local/lifecycle.mjs start primary --open in the restored checkout.
-- Preview 1 source archives, audit data, runtime history and private credentials are outside the application snapshot. Back them up separately. No automatic restore of external data is attempted.
-
-Read FINAL-VALIDATION.md for tested scope. docs/OPERATIONS.md describes the existing local workflows. Older guides apply to their respective versions only.
-
-## Try the preview without touching existing profile data
-
-In a new temporary PowerShell window, run the following from the extracted folder. The dashboard uses a separate, empty automation directory. Use this for local inspection only. Leave accounts disconnected. Close the server with Ctrl+C and close the shell after testing.
-
-~~~powershell
-$env:LOCALAPPDATA = Join-Path $env:TEMP ("Studio-preview-" + [guid]::NewGuid())
-$env:REPX_AUTOMATION_HOME = Join-Path $env:LOCALAPPDATA 'RepX-Studio-Automation'
-node local/server.mjs --port=8895 --open
-~~~
-
-Open http://127.0.0.1:8895/centre for Command centre. The regular supervised dashboard uses http://127.0.0.1:8795/centre. Ctrl K opens the view finder. No cloud allocation is needed. Onboarding and docs/OPERATIONS.md explain registration and local runs.
-
+Read docs/CONSOLIDATED-SCOPE.md, docs/OPERATIONS.md and FINAL-VALIDATION.md. The master 206-item roadmap is not complete; live remote worker recovery, live hybrid execution and Antigravity automation are not certified. This is an engineering candidate, not a stable production release.

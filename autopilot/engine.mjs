@@ -559,6 +559,7 @@ export async function processJob(config, store, services = {}, manual = false, o
     const job = archive(targetRepo, s, config, isCustomCloud ? {} : { target: profile, minutes: maxMinutes, maxMinutes, stream:true });
     disposeArchive=job.dispose;
     item.archiveBytes=job.bytes?.length;
+    item.digest=job.receipt.digest;
     requireOk(job.receipt.commit === s.sha && inspectFn(targetRepo).key === s.key, 'Checkout moved before upload', ERROR_CODES.STALE_COMMIT);
 
     const current = read('config.json');

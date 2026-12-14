@@ -1,3 +1,12 @@
+# V21.0.0-preview.3
+
+- Discover the existing isolated Windows browser environment; pin Playwright 1.66.0; report bounded diagnostic categories and require exact browser result.
+- Exact, explicitly confirmed supervisor migration after file replacement with admission locking and verified shutdown.
+- Persist offline acceptance separately from installer progress; verify running supervisor against the accepted build.
+- Store archive digest before cloud execution; compare checkpoint identities and record deduplicated review-only acknowledgments.
+- Recovery inspector, severity indicators, decision history and environment/migration diagnostics.
+- Remote worker-loss reattachment remains pending; no cloud resources allocated.
+
 # V21.0.0-preview.2
 
 - Adds Setup-V21.cmd, Windows script inventory, prerequisites, managed supervisor transition, controlled rollback after failed acceptance, and integrated status panels.
@@ -286,3 +295,9 @@ Interactive local operation graph, revision comparison, journal distribution and
 - Added deterministic bounded-sample workflow/branch performance comparisons and robust slow-duration flags; explicit sample denominators and abstention rules.
 - Added observed runner busy-state snapshot, and short-horizon resource scenarios with sample size, slope, fit statistics and advisory threshold assessment. No inferred missing observations, new polling or execution permissions.
 - 128/128 Node tests; new analytics browser fixture and five targeted inherited fixtures passed, including 98 integrated navigation checks. See V13.7-START-HERE.md for assumptions and limitations.
+
+## 21.0.0-preview.4 — consolidated candidate
+- Guided manifest-bound script preparation and exact-release resume; integrated offline acceptance and optional startup/operational checks.
+- Exact Preview 3 migration and rollback baseline; no forced process kills.
+- Local plan identity and evidence review; advisory dependency-aware routing; gate latency intelligence; observed recovery timeline; cache prune precheck.
+- Live remote reattachment, automated hybrid execution and live Antigravity remain outstanding. See docs/CONSOLIDATED-SCOPE.md.

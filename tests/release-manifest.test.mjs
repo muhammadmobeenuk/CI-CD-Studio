@@ -63,7 +63,7 @@ const REQUIRED_FIXTURE_FILES = [
   'docs/V18.5-COLAB-CONNECTION.md',
   'docs/V18.5-ANTIGRAVITY-INTEGRATION.md',
   'docs/V18.5-LIMITATIONS-AND-RISKS.md',
-    'centre/index.html','centre/ui.js','centre/style.css','centre/snapshot.mjs','tools/centre.mjs',
+    'tools/browser-environment.mjs','tools/supervisor-migration.mjs','centre/recovery-plan.mjs','centre/index.html','centre/ui.js','centre/style.css','centre/snapshot.mjs','tools/centre.mjs',
 ];
 
 async function writeBundle(root, version, names = REQUIRED_FIXTURE_FILES) {

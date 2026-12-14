@@ -3,6 +3,7 @@ import {existsSync,realpathSync,readdirSync,readFileSync,lstatSync,statSync} fro
 import {join,resolve,basename} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {hash,classify,pressure,plan} from './intelligence.mjs';
+import {gateIdentity,routeReview} from './assurance.mjs';
 import {store,atomic,record,integrity} from './store.mjs';
 import {killProcessTree} from '../validation-engine.mjs';
 import {profileBusy,withProfileAdmission} from '../autopilot/admission.mjs';
@@ -57,7 +58,7 @@ export function project(home,id){
 }
 export function proposal(home,id){
  const p=project(home,id),info=inspect(p),resources=pressure();
- return {...info,resources,gates:plan(info.gates,{busy:profileBusy(home)||!info.clean,resources})};
+ return {...info,resources,planDigest:gateIdentity(info),gates:plan(info.gates,{busy:profileBusy(home)||!info.clean,resources}),routing:routeReview(info.gates,{busy:profileBusy(home)||!info.clean,local:{ready:!resources.constrained&&resources.workers>0,linux:process.platform==='linux'}})};
 }
 function runGate(g,root,workers,signal){
  return new Promise(resolveGate=>{
@@ -97,7 +98,7 @@ export async function run(home,id,expected,{focused=false,signal=new AbortContro
  ensure(info.gates.some(g=>['node-tests','test'].includes(g.id)),'No supported test gate');
  const gates=focused?[info.gates[0],{id:'focused',args:['--test',...info.affected]}]:info.gates;
  ensure(!focused||info.affected.length,'No exact focused match. Run full local checks.');
- const row={id:run,at,project:id,sha:expected,scope:focused?'focused':'local',route:'LOCAL',state:'INCOMPLETE',stages:[],memory:resources.memory,load:resources.load};
+ const row={id:run,at,project:id,sha:expected,planDigest:gateIdentity(info),scope:focused?'focused':'local',route:'LOCAL',state:'INCOMPLETE',stages:[],memory:resources.memory,load:resources.load};
  withProfileAdmission(()=>store(home,db=>atomic(db,()=>{
  ensure(!profileBusy(home),'Automation busy');
  integrity(db);

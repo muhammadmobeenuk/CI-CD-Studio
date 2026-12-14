@@ -6,6 +6,7 @@ import {review} from './control.mjs';
 import {pressure,metrics,hash,classify,median} from './intelligence.mjs';
 import {store} from './store.mjs';
 import {order} from './projects.mjs';
+import {gateAnalytics} from './assurance.mjs';
 const safe=x=>/^[a-z0-9_.-]{1,60}$/i.test(x||'')?x:'unknown';
 export function snapshot(home){
  const state=review(home),resources=pressure(),now=Date.now();
@@ -14,6 +15,7 @@ export function snapshot(home){
  const projects=order(d.prepare('SELECT id,deps FROM projects LIMIT 200').all(),Object.fromEntries([...rows].reverse().map(x=>[x.project,x.at])));
  const cache=d.prepare("SELECT count(*) total, sum(json_extract(body,'$.hit')) hits FROM audit WHERE kind='ARCHIVE'").get();
  return {cache,rows,projects,tasks:d.prepare('SELECT id,project,sha,state,attempts,evidence FROM tasks ORDER BY updated DESC LIMIT 100').all(),
+ recoveryHistory:d.prepare("SELECT at,body FROM audit WHERE kind IN ('RECOVERY','RECOVERY_ACK') ORDER BY seq DESC LIMIT 100").all().map(x=>{const b=JSON.parse(x.body);return {at:x.at,state:safe(b.state),acknowledged:b.action==='REVIEW_ONLY'}}),
  audit:d.prepare('SELECT at,kind,substr(digest,1,12) digest FROM audit ORDER BY seq DESC LIMIT 100').all(),
  leases:d.prepare('SELECT run,pid FROM leases').all()};
  },true)||{rows:[],tasks:[],projects:[],audit:[],leases:[]};
@@ -36,6 +38,7 @@ export function snapshot(home){
  const backupDir=join(home,'centre-backups');
  const backups=existsSync(backupDir)&&lstatSync(backupDir).isDirectory()?readdirSync(backupDir).filter(n=>/^[a-f0-9-]{36}\.sqlite$/.test(n)).slice(-50):[];
  return {...state,...db,resources,backups,rows,unreadable,truncated:files.length>200||db.rows.length===200,now,forecast:units?Math.floor(state.budget.remaining/units):null,
+ gateMetrics:Object.fromEntries([7,30,90].map(days=>[days,gateAnalytics(rows.filter(x=>x.at<=now&&x.at>=now-days*86400000)).slice(0,100)])),
  periods:Object.fromEntries([7,30,90].map(days=>[days,metrics(rows.filter(x=>x.at<=now&&x.at>=now-days*86400000))]))};
 }
 if(parentPort&&workerData?.centreHome)try{parentPort.postMessage(snapshot(workerData.centreHome))}catch{parentPort.postMessage(null)}
