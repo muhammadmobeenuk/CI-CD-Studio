@@ -1,3 +1,4 @@
+import {appendCheckpoint} from './execution-journal.mjs';
 import {withProfileAdmission} from './admission.mjs';
 import {parseState} from './state-io.mjs';
 import {repairLocal,requireNoRecovery} from './reliability.mjs';
@@ -405,6 +406,7 @@ export async function processJob(config, store, services = {}, manual = false, o
       const cp=extra.checkpoint;
       if(cp.commit===item.sha && cp.digest && /^\d{2}-[a-z-]+$/.test(cp.stageId) && ['DISPATCHED','REATTACHING','COMPLETE','UNCONFIRMED'].includes(cp.state)){
         item.checkpoints=[...(item.checkpoints||[]).filter(x=>x.stageId!==cp.stageId),cp].slice(-12);
+        if(isDefaultStore(store)){try{appendCheckpoint(home,item,cp)}catch{item.executionJournal='UNAVAILABLE'}}
         write('latest.json',item);
       }
       return;

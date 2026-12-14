@@ -154,7 +154,7 @@ function safeHookSummary(raw) {
     detail = 'Other Studio hooks detected: ' + raw.otherStudioHooks.join(', ');
   } else if (raw.installed && raw.matchesCurrentInstall) {
     status = 'installed';
-    detail = 'Stop hook active for this installation.';
+    detail = 'Stop hook records eligible idle events only. Start cloud checks manually.';
   } else if (raw.installed) {
     status = 'mismatched';
     detail = 'Hook points to a different Studio installation.';

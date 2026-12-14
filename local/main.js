@@ -215,7 +215,7 @@ function renderOverview(data){
  by('autoHelp').textContent=!a.enabled?'Run "node autopilot/cli.mjs setup" in PowerShell to authorize Google Colab and link RepX-AI.':
   isRunning?(active?.phase||'Running verification stages on Colab CPU…'):
   a.pending?'Inspect stranded runtime '+a.pending.runtime+' in Google Colab before resetting.':
-  latest?(latest.status||latest.state)+' · '+(latest.delivery||'report only'):'Ready. Click Check Now or run an Antigravity Stop hook commit.';
+  latest?(latest.status||latest.state)+' · '+(latest.delivery||'report only'):'Review local checks in Command centre before using cloud verification.';
  by('autoDetails').hidden=!latest;
  by('autoReport').textContent=latest?JSON.stringify(latest,null,2):'';
 
@@ -272,7 +272,7 @@ function renderOverview(data){
 
  by('ovHookBadge').textContent=(hook.status||'unknown').toUpperCase();
  by('ovHookBadge').className=badgeClass(hook.status==='installed'?'INSTALLED':'WARN');
- by('ovHookVal').textContent=hook.status==='installed'?'Automatic':hook.status==='mismatched'?'Outdated hook':hook.status==='not_installed'?'Manual':'Review hook';
+ by('ovHookVal').textContent=hook.status==='installed'?'Idle journal':hook.status==='mismatched'?'Outdated hook':hook.status==='not_installed'?'Manual':'Review hook';
  by('ovHookDetail').textContent=hook.detail||(hook.path||'~/.gemini/config/hooks.json');
 
  by('ovTreeBadge').textContent=repo.ok?(repo.clean?'CLEAN':'DIRTY'):'BLOCKED';
@@ -1216,6 +1216,7 @@ function renderSettings(data){
 
 async function triggerCheck(opts={},btn=null,msgEl=null){
  if(btn)btn.disabled=true;
+ if(!confirm('Allow this cloud verification? A new Colab runtime may consume compute units. Review the estimated reservation first.')){if(btn)btn.disabled=false;return}
  if(msgEl)msgEl.textContent='Starting cloud verification…';
  try{
   const extra={};

@@ -63,6 +63,7 @@ const REQUIRED_FIXTURE_FILES = [
   'docs/V18.5-COLAB-CONNECTION.md',
   'docs/V18.5-ANTIGRAVITY-INTEGRATION.md',
   'docs/V18.5-LIMITATIONS-AND-RISKS.md',
+    'centre/index.html','centre/ui.js','centre/style.css','centre/snapshot.mjs','tools/centre.mjs',
 ];
 
 async function writeBundle(root, version, names = REQUIRED_FIXTURE_FILES) {
@@ -101,7 +102,7 @@ async function fixture(fn) {
 
 test('release manifest verifies required files and rejects changed bytes', () =>
   fixture(async root => {
-    assert.equal((await verifyRelease(root)).files, 47);
+    assert.equal((await verifyRelease(root)).files, REQUIRED_FIXTURE_FILES.length);
     await writeFile(path.join(root, 'app.js'), 'altered');
     await assert.rejects(verifyRelease(root), /integrity mismatch/);
   }));

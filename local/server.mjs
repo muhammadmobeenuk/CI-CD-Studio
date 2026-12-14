@@ -1,3 +1,4 @@
+import {reader} from '../centre/snapshot.mjs';
 import {accounts} from '../autopilot/health.mjs';
 import {lifecycleStatus} from './lifecycle.mjs';
 import {profileLayout} from '../autopilot/profile-layout.mjs';
@@ -20,7 +21,7 @@ const appRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export function identity() {
   return {
     version: RELEASE_VERSION,
-    expectedTests: 382,
+    expectedTests: 426,
     profile: process.env.REPX_STUDIO_PROFILE || 'primary',
     instance: process.env.REPX_DASHBOARD_INSTANCE || null,
     digest: createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json', import.meta.url))).digest('hex'),
@@ -47,6 +48,9 @@ export function assets() {
   const end = html.indexOf('</style>', start);
   if (start < 0 || end < start) throw Error('Missing workspace styles');
   return new Map([
+    ['/centre',['text/html; charset=utf-8',read('centre/index.html')]],
+    ['/centre.css',['text/css; charset=utf-8',read('centre/style.css')]],
+    ['/centre.js',['text/javascript; charset=utf-8',read('centre/ui.js')]],
     ['/', ['text/html; charset=utf-8', personalize(read('local/shell.html')).replace('<!--panels-->', panels)]],
     ['/local.css', ['text/css; charset=utf-8', read('local/shell.css') + '\n' + html.slice(start, end) + '\n' + read('local/premium.css') + '\n' + read('local/operations.css')]],
     ['/local.js', ['text/javascript; charset=utf-8', [personalize(read('local/main.js')), read('frontend/24-colab.js'), read('frontend/25-scheduler.js'), read('local/premium.js'),read('local/operations.js'), 'navigate();'].join('\n;\n')]],
@@ -58,6 +62,7 @@ export function assets() {
 
 export function localServer({ queue = snapshot, load = sample, apiDeps = {} } = {}) {
   const files = assets();
+  const centreSnapshot=reader(automationHome);
   const pkg = identity();
   const csrfToken = randomBytes(32).toString('hex');
   const handleApi = createDashboardApiHandler({
@@ -125,6 +130,10 @@ export function localServer({ queue = snapshot, load = sample, apiDeps = {} } = 
       return send(403, { error: 'Monitor header required' });
     }
 
+    if(req.method==='GET'&&pathname==='/api/centre'){
+      try{return send(200,{...await centreSnapshot(),version:pkg.version,profile:pkg.profile})}
+      catch{return send(503,{error:'Inspect local state and run the offline doctor.'})}
+    }
     if (req.method === 'GET' && pathname === '/api/automation') {
       try {
         return send(200, sanitizePayload(automationStatus()));
@@ -284,6 +293,7 @@ function openUrlInBrowser(url) {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     await verifyRelease();
+    if(existsSync(join(profileLayout('primary').home,'checkout-upgrade.json')))throw Error('Checkout upgrade is incomplete. Recover it before launching Studio.');
   } catch (error) {
     console.error('Studio startup stopped:', error.code ? 'Missing or unreadable release file.' : error.message);
     console.error('Keep your files intact. Extract a fresh release into an empty folder or update your clean checkout.');
@@ -312,6 +322,10 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     process.exit(1);
   }
 
+  if(existsSync(join(automationHome,'latest.json'))){
+    try{const {capture}=await import('../centre/control.mjs');capture(automationHome)}
+    catch{console.warn('Startup recovery review unavailable. Inspect diagnostics before running checks.')}
+  }
   const server = localServer();
   let shuttingDown = false;
   const shutdown = signal => {

@@ -1,3 +1,16 @@
+# V21.0.0-preview.1
+
+- Added local command centre, project registration, revision-bound gate runs, dependency batches, manual repair control, evidence drafts, source cache, audit and isolated restore drills.
+- Extended cancellation detection on Linux and added terminal CPU reservation reconciliation with a preview and explicit confirmation.
+- Added supervisor shortcut setup and tray status notifications. Stop hook behaviour changed to journal eligible idle events. Cloud verification requires a deliberate action.
+- Use START-HERE.md for installation, docs/OPERATIONS.md for command details and FINAL-VALIDATION.md for limitations. This preview is not a stable release.
+
+# V19.6.0-preview.1
+
+- Verified checkout upgrade, application snapshots, durable rollback intent and admission fencing.
+- Durable advisory checkpoint events and local-first recovery review.
+- Nine focused offline regression tests. Live recovery after worker termination is not implemented.
+
 # V19.5.0-preview.1
 
 - Exact-identity per-stage remote claims and atomic receipts; read-only result recovery before same-execution reattachment.

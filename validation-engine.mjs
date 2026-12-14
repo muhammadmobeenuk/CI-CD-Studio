@@ -105,17 +105,37 @@ export function isProcessAlive(pid) {
   if (!Number.isInteger(pid) || pid <= 0) return false;
   try {
     process.kill(pid, 0);
+    if(process.platform==='linux'){
+      try{if(/^[ZX]$/.test(procFields(pid)[0]))return false}
+      catch(e){if(e.code==='ENOENT')return false}
+    }
     return true;
   } catch (e) {
     return e?.code === 'EPERM';
   }
 }
 
+// Linux process groups include exited children awaiting reaping by PID 1.
+function procFields(pid){
+  const line=readFileSync('/proc/'+pid+'/stat','utf8');
+  return line.slice(line.lastIndexOf(')')+2).trim().split(/\s+/);
+}
+export function groupActive(pid){
+  if(isProcessAlive(pid))return true;
+  if(process.platform!=='linux')return false;
+  try{process.kill(-pid,0)}catch(e){return e.code!=='ESRCH'}
+  for(const n of readdirSync('/proc')){
+    if(!/^\d+$/.test(n))continue;
+    try{const [state,,group]=procFields(n);if(+group===pid&&!['Z','X'].includes(state))return true}
+    catch(e){if(!['ENOENT','ESRCH'].includes(e.code))return true}
+  }
+  return false;
+}
 export async function killProcessTree(pid, waitTimeoutMs = 4000) {
   if (!Number.isInteger(pid) || pid <= 0) {
     return { pid, confirmedDead: true };
   }
-  if (!isProcessAlive(pid)) {
+  if (!groupActive(pid)) {
     return { pid, confirmedDead: true };
   }
   if (process.platform === 'win32') {
@@ -135,10 +155,10 @@ export async function killProcessTree(pid, waitTimeoutMs = 4000) {
   }
   const deadline = Date.now() + waitTimeoutMs;
   while (Date.now() < deadline) {
-    if (!isProcessAlive(pid)) return { pid, confirmedDead: true };
+    if (!groupActive(pid)) return { pid, confirmedDead: true };
     await new Promise(r => setTimeout(r, 50));
   }
-  return { pid, confirmedDead: !isProcessAlive(pid) };
+  return { pid, confirmedDead: !groupActive(pid) };
 }
 
 /**

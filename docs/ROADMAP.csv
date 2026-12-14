@@ -1,0 +1,207 @@
+ID,Roadmap item,Status,Implementation area or acceptance target
+REC-01,Persistent orchestration state machine,Review required / partial,centre/control.mjs + autopilot/recovery.mjs
+REC-02,Durable execution identity and ownership records,Review required / partial,centre/control.mjs + autopilot/recovery.mjs
+REC-03,Worker termination detection,Preview implementation,centre/control.mjs + autopilot/recovery.mjs
+REC-04,Heartbeat expiry and stale-owner classification,Preview implementation,centre/control.mjs + autopilot/recovery.mjs
+REC-05,Recovery after Studio restart,Review required / partial,centre/control.mjs + autopilot/recovery.mjs
+REC-06,Remote session identity reconciliation,Review required / partial,centre/control.mjs + autopilot/recovery.mjs
+REC-07,Recover completed remote stage checkpoints,Review required / partial,centre/control.mjs + autopilot/recovery.mjs
+REC-08,Prevent duplicate remote execution,Preview implementation,centre/control.mjs + autopilot/recovery.mjs
+REC-09,Interrupted reservation reconciliation,Review required / partial,centre/control.mjs + autopilot/recovery.mjs
+REC-10,Recovery decision journal,Preview implementation,centre/control.mjs + autopilot/recovery.mjs
+HYB-01,Unified execution adapter interface,Review required / partial,centre/intelligence.mjs + validation-engine.mjs
+HYB-02,Local Windows execution adapter,Review required / partial,centre/intelligence.mjs + validation-engine.mjs
+HYB-03,Local Linux VM execution adapter,Review required / partial,centre/intelligence.mjs + validation-engine.mjs
+HYB-04,Google Colab execution adapter hardening,Review required / partial,centre/intelligence.mjs + validation-engine.mjs
+HYB-05,Capability-based environment selection,Review required / partial,centre/intelligence.mjs + validation-engine.mjs
+HYB-06,Resource-aware admission controller,Review required / partial,centre/intelligence.mjs + validation-engine.mjs
+HYB-07,Mandatory quality-gate routing,Review required / partial,centre/intelligence.mjs + validation-engine.mjs
+HYB-08,Local and remote evidence equivalence rules,Open,centre/intelligence.mjs + validation-engine.mjs
+HYB-09,Environment fallback policy,Review required / partial,centre/intelligence.mjs + validation-engine.mjs
+HYB-10,Visual execution recommendation panel,Review required / partial,centre/intelligence.mjs + validation-engine.mjs
+OPT-01,Deterministic source archive optimization,Review required / partial,centre/artifacts.mjs + centre/projects.mjs
+OPT-02,Safe exclusion of unnecessary generated assets,Review required / partial,centre/artifacts.mjs + centre/projects.mjs
+OPT-03,Content-addressed archive cache,Preview implementation,centre/artifacts.mjs + centre/projects.mjs
+OPT-04,Dependency cache keyed by lockfile and environment,Review required / partial,centre/artifacts.mjs + centre/projects.mjs
+OPT-05,Verified dependency reuse,Open,centre/artifacts.mjs + centre/projects.mjs
+OPT-06,Adaptive Vitest worker allocation,Review required / partial,centre/artifacts.mjs + centre/projects.mjs
+OPT-07,CPU and memory pressure monitoring,Preview implementation,centre/artifacts.mjs + centre/projects.mjs
+OPT-08,Historical duration forecasting,Review required / partial,centre/artifacts.mjs + centre/projects.mjs
+OPT-09,Cache invalidation and storage cleanup,Review required / partial,centre/artifacts.mjs + centre/projects.mjs
+OPT-10,Resource-efficient execution planning,Review required / partial,centre/artifacts.mjs + centre/projects.mjs
+AGT-01,Antigravity connection manager,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-02,Agent capability discovery,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-03,Workspace identity verification,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-04,Task and conversation correlation,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-05,Agent idle-state detection,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-06,Controlled verification handoff,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-07,Evidence-bound repair package,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-08,Agent repair dispatch,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-09,Bounded repair-loop controller,Preview implementation,centre/control.mjs + antigravity-adapter.mjs
+AGT-10,Repeated-failure detection,Preview implementation,centre/control.mjs + antigravity-adapter.mjs
+AGT-11,Human approval boundaries,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-12,Token-efficient agent communication,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-13,Agent connection recovery,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-14,Emergency stop controller,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+AGT-15,Complete agent activity audit trail,Review required / partial,centre/control.mjs + antigravity-adapter.mjs
+VER-01,Repository-specific verification profiles,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-02,Dependency-aware gate planning,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-03,Changed-file impact analysis,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-04,Targeted test selection,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-05,Mandatory full regression before release,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-06,Flaky-test detection,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-07,Test duration intelligence,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-08,Code coverage visualization,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-09,Memory and resource leak diagnostics,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-10,Structured failure fingerprints,Preview implementation,centre/projects.mjs + centre/intelligence.mjs
+VER-11,Cross-run failure comparison,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-12,Browser screenshot evidence,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-13,Accessibility regression checks,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-14,Production build size monitoring,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+VER-15,Evidence-based readiness assessment,Review required / partial,centre/projects.mjs + centre/intelligence.mjs
+REP-01,Repository registry,Preview implementation,centre/projects.mjs
+REP-02,Repository-specific configuration,Review required / partial,centre/projects.mjs
+REP-03,Project capability discovery,Review required / partial,centre/projects.mjs
+REP-04,Per-repository execution profiles,Review required / partial,centre/projects.mjs
+REP-05,Git worktree management,Review required / partial,centre/projects.mjs
+REP-06,Branch synchronization diagnostics,Review required / partial,centre/projects.mjs
+REP-07,Cross-project scheduling,Preview implementation,centre/projects.mjs
+REP-08,Fair resource allocation,Review required / partial,centre/projects.mjs
+REP-09,Independent credentials and evidence,Review required / partial,centre/projects.mjs
+REP-10,Portfolio dashboard,Review required / partial,centre/projects.mjs
+REP-11,Repository dependency visualization,Review required / partial,centre/projects.mjs
+REP-12,Project-level reporting,Review required / partial,centre/projects.mjs
+SEC-01,Encrypted credential vault hardening,Review required / partial,centre/store.mjs + centre/control.mjs
+SEC-02,Least-privilege process execution,Review required / partial,centre/store.mjs + centre/control.mjs
+SEC-03,Command allowlists,Review required / partial,centre/store.mjs + centre/control.mjs
+SEC-04,Secret redaction across all logs,Review required / partial,centre/store.mjs + centre/control.mjs
+SEC-05,Cross-repository access protection,Review required / partial,centre/store.mjs + centre/control.mjs
+SEC-06,Cross-account isolation tests,Review required / partial,centre/store.mjs + centre/control.mjs
+SEC-07,Artifact integrity verification,Preview implementation,centre/store.mjs + centre/control.mjs
+SEC-08,Release authenticity verification,Review required / partial,centre/store.mjs + centre/control.mjs
+SEC-09,Dependency vulnerability monitoring,Open,centre/store.mjs + centre/control.mjs
+SEC-10,Security event journal,Review required / partial,centre/store.mjs + centre/control.mjs
+SEC-11,Backup integrity verification,Preview implementation,centre/store.mjs + centre/control.mjs
+SEC-12,SQLite corruption recovery,Review required / partial,centre/store.mjs + centre/control.mjs
+SEC-13,Interrupted upgrade recovery,Review required / partial,centre/store.mjs + centre/control.mjs
+SEC-14,Windows power-loss recovery testing,Open,centre/store.mjs + centre/control.mjs
+SEC-15,Disaster recovery drills,Review required / partial,centre/store.mjs + centre/control.mjs
+ANA-01,Verification success-rate trends,Review required / partial,centre/snapshot.mjs + centre/ui.js
+ANA-02,Median and percentile duration,Preview implementation,centre/snapshot.mjs + centre/ui.js
+ANA-03,Test failure frequency,Review required / partial,centre/snapshot.mjs + centre/ui.js
+ANA-04,Repeated failure fingerprints,Review required / partial,centre/snapshot.mjs + centre/ui.js
+ANA-05,Mean time to recovery,Review required / partial,centre/snapshot.mjs + centre/ui.js
+ANA-06,Agent repair effectiveness,Open,centre/snapshot.mjs + centre/ui.js
+ANA-07,Local versus cloud comparison,Review required / partial,centre/snapshot.mjs + centre/ui.js
+ANA-08,Resource utilization history,Review required / partial,centre/snapshot.mjs + centre/ui.js
+ANA-09,Estimated cloud cost forecasting,Review required / partial,centre/snapshot.mjs + centre/ui.js
+ANA-10,Cache effectiveness,Review required / partial,centre/snapshot.mjs + centre/ui.js
+ANA-11,Engineering bottleneck analysis,Review required / partial,centre/snapshot.mjs + centre/ui.js
+ANA-12,Historical release readiness,Open,centre/snapshot.mjs + centre/ui.js
+ANA-13,Configurable reporting periods,Preview implementation,centre/snapshot.mjs + centre/ui.js
+ANA-14,CSV and structured report export,Preview implementation,centre/snapshot.mjs + centre/ui.js
+ANA-15,Evidence-based recommendations,Review required / partial,centre/snapshot.mjs + centre/ui.js
+REL-01,Evidence-bound release readiness,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+REL-02,Exact commit verification,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+REL-03,Branch protection policy,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+REL-04,Release artifact generation,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+REL-05,Reproducible packaging,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+REL-06,Release manifest verification,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+REL-07,Changelog generation,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+REL-08,Pull request preparation,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+REL-09,Explicit delivery authorization,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+REL-10,Deployment preflight,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+REL-11,Release rollback,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+REL-12,Immutable release history,Review required / partial,release-engine.mjs + centre/artifacts.mjs
+DES-01,Dedicated desktop application launcher,Review required / partial,windows + local/lifecycle.mjs
+DES-02,Single-instance management,Review required / partial,windows + local/lifecycle.mjs
+DES-03,Persistent background supervisor,Review required / partial,windows + local/lifecycle.mjs
+DES-04,System tray integration,Review required / partial,windows + local/lifecycle.mjs
+DES-05,Optional Windows logon startup,Review required / partial,windows + local/lifecycle.mjs
+DES-06,Native desktop notifications,Review required / partial,windows + local/lifecycle.mjs
+DES-07,Integrated upgrade manager,Review required / partial,windows + local/lifecycle.mjs
+DES-08,Application repair wizard,Review required / partial,windows + local/lifecycle.mjs
+DES-09,Safe shutdown management,Review required / partial,windows + local/lifecycle.mjs
+DES-10,Environment diagnostics,Review required / partial,windows + local/lifecycle.mjs
+DES-11,Application shortcuts,Review required / partial,windows + local/lifecycle.mjs
+DES-12,Clean uninstall with optional data preservation,Review required / partial,windows + local/lifecycle.mjs
+PER-01,Background worker isolation,Preview implementation,centre/snapshot.mjs + centre/store.mjs
+PER-02,Bounded log retention,Review required / partial,centre/snapshot.mjs + centre/store.mjs
+PER-03,Virtualized large tables,Review required / partial,centre/snapshot.mjs + centre/store.mjs
+PER-04,Efficient frontend rendering,Review required / partial,centre/snapshot.mjs + centre/store.mjs
+PER-05,Event-driven execution updates,Review required / partial,centre/snapshot.mjs + centre/store.mjs
+PER-06,SQLite indexing and query optimization,Review required / partial,centre/snapshot.mjs + centre/store.mjs
+PER-07,Bounded historical telemetry,Preview implementation,centre/snapshot.mjs + centre/store.mjs
+PER-08,Cache invalidation testing,Preview implementation,centre/snapshot.mjs + centre/store.mjs
+PER-09,Concurrent repository workload testing,Review required / partial,centre/snapshot.mjs + centre/store.mjs
+PER-10,Low-memory operating mode,Review required / partial,centre/snapshot.mjs + centre/store.mjs
+PER-11,Long-running supervisor soak tests,Open,centre/snapshot.mjs + centre/store.mjs
+PER-12,Memory leak and handle leak detection,Review required / partial,centre/snapshot.mjs + centre/store.mjs
+QA-01,Full Windows regression,Acceptance pending,FINAL-VALIDATION.md
+QA-02,Full Linux regression,Linux or fixture evidence only,FINAL-VALIDATION.md
+QA-03,Cross-platform installation,Acceptance pending,FINAL-VALIDATION.md
+QA-04,Upgrade from supported versions,Linux or fixture evidence only,FINAL-VALIDATION.md
+QA-05,Actual rollback verification,Linux or fixture evidence only,FINAL-VALIDATION.md
+QA-06,Power-loss simulation,Acceptance pending,FINAL-VALIDATION.md
+QA-07,Worker termination recovery,Linux or fixture evidence only,FINAL-VALIDATION.md
+QA-08,Dashboard termination recovery,Linux or fixture evidence only,FINAL-VALIDATION.md
+QA-09,Network interruption,Acceptance pending,FINAL-VALIDATION.md
+QA-10,Cloud runtime interruption,Acceptance pending,FINAL-VALIDATION.md
+QA-11,Credential expiration,Acceptance pending,FINAL-VALIDATION.md
+QA-12,Budget exhaustion,Linux or fixture evidence only,FINAL-VALIDATION.md
+QA-13,Disk-full conditions,Acceptance pending,FINAL-VALIDATION.md
+QA-14,Database corruption recovery,Acceptance pending,FINAL-VALIDATION.md
+QA-15,Concurrent execution attempts,Linux or fixture evidence only,FINAL-VALIDATION.md
+QA-16,Multi-repository isolation,Linux or fixture evidence only,FINAL-VALIDATION.md
+QA-17,Multi-account isolation,Linux or fixture evidence only,FINAL-VALIDATION.md
+QA-18,Antigravity disconnection,Acceptance pending,FINAL-VALIDATION.md
+QA-19,Browser and responsive acceptance,Acceptance pending,FINAL-VALIDATION.md
+QA-20,Accessibility and security acceptance,Acceptance pending,FINAL-VALIDATION.md
+UI-01,Mission Control,View implemented / depth and visual QA pending,"centre/ui.js #v1 / target KPI cards, system status, live execution"
+UI-02,Execution Centre,View implemented / depth and visual QA pending,"centre/ui.js #v2 / target Pipeline canvas, stage inspector"
+UI-03,Live Verification,View implemented / depth and visual QA pending,"centre/ui.js #v3 / target Progress timeline, tests, resource graphs"
+UI-04,Agent Command Centre,View implemented / depth and visual QA pending,"centre/ui.js #v4 / target Agent status, task timeline, repair controls"
+UI-05,Repair Intelligence,View implemented / depth and visual QA pending,"centre/ui.js #v5 / target Failure clusters, diagnostics, evidence"
+UI-06,Approval Centre,View implemented / depth and visual QA pending,"centre/ui.js #v6 / target Pending approvals, revision review"
+UI-07,Repository Portfolio,View implemented / depth and visual QA pending,"centre/ui.js #v7 / target Project cards, status and readiness"
+UI-08,Repository Inspector,View implemented / depth and visual QA pending,"centre/ui.js #v8 / target Branches, commits, worktrees"
+UI-09,Verification Profiles,View implemented / depth and visual QA pending,centre/ui.js #v9 / target Gate configuration and dependencies
+UI-10,Test Explorer,View implemented / depth and visual QA pending,centre/ui.js #v10 / target Searchable test results and failure details
+UI-11,Coverage Intelligence,View implemented / depth and visual QA pending,centre/ui.js #v11 / target Coverage charts and file heatmaps
+UI-12,Build Intelligence,View implemented / depth and visual QA pending,centre/ui.js #v12 / target Bundle sizes and build comparison
+UI-13,Infrastructure Centre,View implemented / depth and visual QA pending,"centre/ui.js #v13 / target CPU, RAM, VM and runtime telemetry"
+UI-14,Account Centre,View implemented / depth and visual QA pending,"centre/ui.js #v14 / target Profile health, authentication and budgets"
+UI-15,Cost Intelligence,View implemented / depth and visual QA pending,centre/ui.js #v15 / target Usage graphs and forecasts
+UI-16,Smart Queue,View implemented / depth and visual QA pending,"centre/ui.js #v16 / target Priorities, blockers and dependencies"
+UI-17,Incident Centre,View implemented / depth and visual QA pending,centre/ui.js #v17 / target Active incidents and remediation
+UI-18,Recovery Centre,View implemented / depth and visual QA pending,centre/ui.js #v18 / target Interrupted operations and recovery actions
+UI-19,Release Centre,View implemented / depth and visual QA pending,centre/ui.js #v19 / target Release readiness and delivery
+UI-20,Archive Library,View implemented / depth and visual QA pending,"centre/ui.js #v20 / target Artifact cards, manifests and integrity"
+UI-21,Analytics Centre,View implemented / depth and visual QA pending,centre/ui.js #v21 / target Historical engineering performance
+UI-22,Security Centre,View implemented / depth and visual QA pending,centre/ui.js #v22 / target Policy status and security events
+UI-23,Backup Centre,View implemented / depth and visual QA pending,centre/ui.js #v23 / target Backup inventory and restoration
+UI-24,Upgrade Centre,View implemented / depth and visual QA pending,centre/ui.js #v24 / target Release comparison and rollback
+UI-25,Activity Centre,View implemented / depth and visual QA pending,centre/ui.js #v25 / target Unified chronological audit trail
+UI-26,Settings,View implemented / depth and visual QA pending,"centre/ui.js #v26 / target Execution, account and application settings"
+UI-27,Notifications,View implemented / depth and visual QA pending,centre/ui.js #v27 / target Operational alerts and actionable messages
+UI-28,Diagnostics,View implemented / depth and visual QA pending,centre/ui.js #v28 / target Doctor checks and system configuration
+UI-29,Onboarding,View implemented / depth and visual QA pending,centre/ui.js #v29 / target Repository and environment setup
+UI-30,Keyboard Command Palette,View implemented / depth and visual QA pending,centre/ui.js #v30 / target Search and safe application actions
+GATE-01,Mandatory regression tests,Not certified,100% passing on supported platforms
+GATE-02,Required tests skipped,Not certified,Zero
+GATE-03,Critical defects,Not certified,Zero known
+GATE-04,High-severity security defects,Not certified,Zero known
+GATE-05,Repository isolation,Not certified,Verified
+GATE-06,Account isolation,Not certified,Verified
+GATE-07,Installation,Not certified,Verified
+GATE-08,Upgrade and rollback,Not certified,Verified
+GATE-09,Local execution,Not certified,Verified
+GATE-10,Hybrid execution,Not certified,Verified
+GATE-11,Live cloud recovery,Not certified,Verified where advertised
+GATE-12,Antigravity integration,Not certified,Verified where advertised
+GATE-13,Budget protection,Not certified,Verified
+GATE-14,Disaster recovery,Not certified,Verified
+GATE-15,UI/UX acceptance,Not certified,Verified
+GATE-16,Documentation,Not certified,Complete
+GATE-17,Release artifacts,Not certified,Verified
+GATE-18,Independent acceptance review,Not certified,Completed

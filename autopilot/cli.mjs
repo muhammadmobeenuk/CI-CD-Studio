@@ -115,7 +115,7 @@ async function setupWizard(mode) {
     const hook=inspectHooks();
     requireOk(!hook.parseError && !hook.otherStudioHooks?.length && (!hook.installed||hook.matchesCurrentInstall),
       'Resolve older or duplicate hooks in their original installation before setup.');
-    const automatic=process.env.REPX_STUDIO_PROFILE?'MANUAL':(await ask('Type AUTO to verify new commits at Antigravity Stop, or MANUAL for explicit checks','MANUAL')).toUpperCase();
+    const automatic=process.env.REPX_STUDIO_PROFILE?'MANUAL':(await ask('Type AUTO to journal idle events only at Antigravity Stop, or MANUAL for explicit checks','MANUAL')).toUpperCase();
     requireOk(['AUTO','MANUAL'].includes(automatic),'Choose AUTO or MANUAL.');
     console.log('Checks send the entire committed RepX archive to Google, execute npm scripts on a new runtime and remove it. Review tracked secrets first. No auto-push. Estimates cannot cap Google billing.');
     if(hook.installed && automatic==='MANUAL')console.log('Manual setup removes this installation’s Stop hook.');
@@ -191,13 +191,15 @@ async function runDoctor(args) {
   const owner=load('running/owner.json'),latest=load('latest.json');
   const ageMs=Date.now()-Date.parse(owner?.at);
   const tracked=lockActive&&latest?.state==='RUNNING'&&owner?.id===latest.id&&ageMs>=0&&ageMs<35000;
-  const hasCleanupIssue=Boolean(budget.failedCleanups.length||(!tracked&&(pending||budget.activeReservation||lockActive)));
+  const {localLease}=await import('./admission.mjs');
+  const localBusy=localLease(home);
+  const hasCleanupIssue=Boolean(localBusy||budget.failedCleanups.length||(!tracked&&(pending||budget.activeReservation||budget.activeRuntimes.length||lockActive)));
   if (hasCleanupIssue) healthy = false;
   checks.push({
     name: 'runtime_cleanup_and_budget',
     ok: !hasCleanupIssue,
     detail: hasCleanupIssue
-      ? `Review runtime and owner: pending=${pending?.runtime || 'none'}, failedCleanups=${budget.failedCleanups.length}`
+      ? `Review runtime and owner: lock=${lockActive}, localLease=${localBusy}, reservation=${Boolean(budget.activeReservation)}, runtimes=${budget.activeRuntimes.length}, pending=${pending?.runtime || 'none'}, failedCleanups=${budget.failedCleanups.length}`
       : `Clean (${budget.estimatedSpentToday}/${budget.dailyLimitUtc} daily UTC units estimated, activeLock=${lockActive})`,
   });
 
@@ -249,9 +251,14 @@ export async function main(argv = process.argv.slice(2)) {
       console.log('{"decision":"stop"}');
       return;
     }
-    const record=await start(payload);
-    console.log(JSON.stringify(record?.state==='PASS'?{decision:'stop'}:reply(record)));
-    return;
+    try{
+      const {receiveIdle}=await import('../centre/control.mjs');
+      const {accepts}=await import('./engine.mjs');
+      receiveIdle(home,payload,load('config.json'),accepts);
+    }catch{ /* Preserve the IDE stop decision even if the local audit is unavailable. */ }
+    // An idle IDE event cannot grant approval for a cloud allocation.
+    console.log(JSON.stringify({decision:'stop'}));return;
+
   }
 
   if (mode === 'disconnect') {

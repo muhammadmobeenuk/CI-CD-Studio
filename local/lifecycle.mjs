@@ -58,6 +58,7 @@ function claim(db,p,id){
  }catch(e){db.exec('ROLLBACK');throw e}
 }
 export async function supervise(p,id){
+ if(existsSync(join(profileLayout('primary').home,'checkout-upgrade.json')))throw Error('Checkout upgrade is incomplete.');
  await verifyRelease();
  if((await probeProfile(p)).state!=='STOPPED')throw Error('Port is not confirmed free.');
  const db=database(p,true);let claimed=false,child=null,shutdown=false,failures=[],restarts=0;
@@ -96,6 +97,7 @@ export async function supervise(p,id){
 }
 async function waitFor(p,predicate,ms=24000){const end=clock()+ms;let state;do{state=await lifecycleStatus(p);if(predicate(state))return state;await delay(300)}while(clock()<end);throw Error('Lifecycle operation not confirmed: '+state?.server+' / '+state?.supervisor)}
 export async function startManaged(p){
+ if(existsSync(join(profileLayout('primary').home,'checkout-upgrade.json')))throw Error('Checkout upgrade is incomplete. Recover it before starting Studio.');
  await verifyRelease();const current=await lifecycleStatus(p);
  if(current.server==='MATCH')return current;
  if(current.server!=='STOPPED')throw Error('Port '+p.port+' is not confirmed free. Close the other dashboard normally.');

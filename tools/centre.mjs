@@ -1,0 +1,52 @@
+import {archive,prepare,cacheReview} from '../centre/artifacts.mjs';
+import {home} from '../autopilot/account.mjs';
+import {batch,register,proposal,run,order,ensure} from '../centre/projects.mjs';
+import {store,integrity,atomic,record} from '../centre/store.mjs';
+import {capture,handoff,backup,restoreDrill,authenticate} from '../centre/control.mjs';
+import {ownerAlive} from '../autopilot/state-io.mjs';
+import {verifyRelease} from './verify-release.mjs';
+const [cmd,id,a,...args]=process.argv.slice(2);
+const controller=new AbortController();
+for(const s of ['SIGTERM','SIGINT'])process.once(s,()=>controller.abort());
+try{
+ await verifyRelease();
+ let result;
+ switch(cmd){
+ case 'batch':{
+ ensure(a==='--trust-local','Review every checkout before running the batch');
+ const {readState}=await import('../autopilot/state-io.mjs');
+ result=await batch(home,readState(id),controller.signal);if(!result.complete)process.exitCode=1;break;
+ }
+ case 'settlement':{
+ const {reconcile}=await import('../centre/settlement.mjs');
+ ensure(!id||id==='--confirm'&&/^[a-f0-9]{64}$/.test(a),'Use settlement or settlement --confirm TOKEN');
+ result=reconcile(home,a);break;
+ }
+ case 'draft':result=prepare(home,id,a);break;
+ case 'cache':ensure(!a||a==='--prune'&&args[0],'Use cache ID or cache ID --prune DIGEST');result=cacheReview(home,id,args[0]);break;
+ case 'archive':ensure(args.includes('--reviewed-source'),'Review all source content for secrets first');result=archive(home,id,a);break;
+ case 'register':result=register(home,id,a,args);break;
+ case 'plan':result=proposal(home,id);break;
+ case 'run':
+ ensure(args.includes('--trust-local'),'Review repository scripts and specify --trust-local');
+ result=await run(home,id,a,{focused:args.includes('--focused'),signal:controller.signal});
+ if(result.state!=='PASS')process.exitCode=1;break;
+ case 'queue':result=store(home,db=>order(db.prepare('SELECT id,deps FROM projects').all(),Object.fromEntries(db.prepare("SELECT json_extract(body,'$.project') project,max(at) at FROM audit WHERE kind='RUN' GROUP BY project").all().map(x=>[x.project,x.at]))),true);break;
+ case 'handoff':result=handoff(home,id,a,args[0]);break;
+ case 'review':result=capture(home);break;
+ case 'audit':result=store(home,integrity,true);break;
+ case 'backup':result=backup(home);break;
+ case 'restore-drill':result=restoreDrill(id,a,args[0]);break;
+ case 'signature':result=authenticate('RELEASE-MANIFEST.json',id,a);break;
+ case 'retire':
+ ensure(a==='--confirmed-no-descendants','Confirm worker tree has stopped first');
+ result=store(home,db=>atomic(db,()=>{
+ const lease=db.prepare('SELECT * FROM leases WHERE run=?').get(id);
+ ensure(lease&&ownerAlive(lease.pid)===false,'Unknown or live owner');
+ record(db,'INTERRUPTED',{id});db.prepare('DELETE FROM leases WHERE run=?').run(id);
+ return {state:'INTERRUPTED',replay:false};
+ }));break;
+ default:throw Error('Choose register, plan, run, queue, handoff, review, retire, audit, backup, restore-drill or signature');
+ }
+ console.log(JSON.stringify(result,null,2));
+}catch(e){console.error('Blocked:',e.code||e.message.split('\n')[0].slice(0,140));process.exitCode=1}
