@@ -216,9 +216,23 @@ export async function runAgentCli(argv = process.argv.slice(2)) {
       taskId,
       executionMode: mode,
       trustedLocalExecution: flags['trust-local'] === true || mode === 'trusted_local',
-      wait: flags.wait === true,
+      wait: false,
       force: flags.force === true,
     }, token);
+    const targetVid = res?.validation?.validationId || res?.validationId;
+    if (flags.wait === true && targetVid) {
+      const deadline = Date.now() + 30 * 60 * 1000;
+      while (Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 500));
+        const st = await apiGet(orchPort, `/api/orchestration/state?taskId=${encodeURIComponent(taskId)}`);
+        const latestVal = (st.validations || []).find(v => v.validationId === targetVid) || (st.validations || [])[0];
+        if (latestVal && latestVal.status !== 'RUNNING') {
+          const latestTask = (st.tasks || []).find(t => t.taskId === taskId) || res.task;
+          return { ...res, task: latestTask, validation: latestVal };
+        }
+      }
+      throw Error(`Timed out waiting for validation ${targetVid} to complete`);
+    }
     return res;
   }
 

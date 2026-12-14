@@ -1574,8 +1574,8 @@
     },
     {
       "path": "tools/studio-agent.mjs",
-      "bytes": 16189,
-      "sha256": "a2578af95223f9dbfd5aab91ed3154083795a52175317f97c5f3cf6619d846e2"
+      "bytes": 16985,
+      "sha256": "b0e63a79edf21e434d66bfeedd5071978b4f945f91ceac9f4190435fa94cb888"
     },
     {
       "path": "tools/supervisor-migration.mjs",
