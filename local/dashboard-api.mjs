@@ -226,7 +226,24 @@ function formatBudgetForUi(summary, config) {
     lastConfirmedShutdown: b.lastConfirmedShutdown || null,
     failedCleanups: Array.isArray(b.failedCleanups) ? b.failedCleanups : [],
     usageBasis: b.usageSource || 'estimated_from_duration',
-    providerVerified: false,
+    providerVerified: Boolean(b.providerBillingAvailable),
+    providerBillingAvailable: Boolean(b.providerBillingAvailable),
+    confirmedProviderConsumption: b.confirmedProviderConsumption || null,
+    estimatedConsumption: b.estimatedConsumption || {
+      daily: Number(b.estimatedSpentToday || 0),
+      allocatedTotal: Number(b.estimatedAllocatedTotal || 0),
+      usageSource: b.usageSource || 'estimated_from_duration',
+    },
+    unconfirmedSettlement: b.unconfirmedSettlement || { totalUnits: 0, count: 0, items: [] },
+    availableConfiguredBudget: b.availableConfiguredBudget || {
+      dailyRemaining: Number(b.estimatedRemainingDaily || 0),
+      allowanceRemaining: Number(b.estimatedRemainingAllowance || 0),
+      dailyCap: Number(b.dailyLimitUtc || 0),
+      configuredAllowance: Number(b.configuredAllowance || 0),
+    },
+    providerEntitlement: b.providerEntitlement || null,
+    lifecycleState: b.lifecycleState || 'IDLE',
+    failedCleanupsHistory: Array.isArray(b.failedCleanupsHistory) ? b.failedCleanupsHistory : [],
     disclaimer: b.disclaimer || 'Usage is estimated locally from duration.',
   };
 }

@@ -610,9 +610,10 @@ export async function processJob(config, store, services = {}, manual = false, o
           isCancelled,
           onRuntimeCreated: rt => {
             item.actualShape=rt.shape;
+            item.runtimeLifecycleState = 'ALLOCATED';
             runtimeStartedAt = Date.now();
             allocatedRuntimeId = rt.runtimeId;
-            write('pending.json', { runtime: rt.runtimeId, name: rt.name, shape: rt.shape, jobId: item.id, at: now() });
+            write('pending.json', { runtime: rt.runtimeId, name: rt.name, shape: rt.shape, jobId: item.id, lifecycleState: 'ALLOCATED', at: now() });
             if (isDefaultStore(store) || options.homeDir) {
               markRuntimeActive(item.id, rt, { config, homeDir: options.homeDir });
             }
@@ -620,9 +621,17 @@ export async function processJob(config, store, services = {}, manual = false, o
           onRuntimeReleased: rel => {
             const elapsedSec = runtimeStartedAt ? (Date.now() - runtimeStartedAt) / 1000 : 0;
             if (rel.ok) {
+              item.runtimeLifecycleState = 'TERMINATED';
+              item.cleanupStatus = 'CONFIRMED_TERMINATED';
               write('pending.json', null);
             } else {
               cleanupFailed = true;
+              item.runtimeLifecycleState = 'TERMINATION_UNCONFIRMED';
+              item.cleanupStatus = 'TERMINATION_UNCONFIRMED';
+              const existingPending = read('pending.json');
+              if (existingPending && existingPending.jobId === item.id) {
+                write('pending.json', { ...existingPending, lifecycleState: 'TERMINATION_UNCONFIRMED' });
+              }
             }
             if (isDefaultStore(store) || options.homeDir) {
               markRuntimeReleased(item.id, rel.runtimeId, { ok: rel.ok, error: rel.error, durationSeconds: elapsedSec, config }, { homeDir: options.homeDir });
@@ -635,7 +644,13 @@ export async function processJob(config, store, services = {}, manual = false, o
     const { report } = cloudResult;
     currentPhase = 'report';
     category = 'Invalid or incomplete cloud evidence';
-    Object.assign(item, verifyOutcome(job.receipt, report), { digest: job.receipt.digest });
+    const outcome = verifyOutcome(job.receipt, report);
+    Object.assign(item, outcome, {
+      digest: job.receipt.digest,
+      testVerdict: outcome.state,
+      evidenceStatus: report ? 'RETRIEVED' : 'MISSING',
+      cleanupStatus: item.cleanupStatus || (allocatedRuntimeId ? (cleanupFailed ? 'TERMINATION_UNCONFIRMED' : 'CONFIRMED_TERMINATED') : 'NOT_ALLOCATED'),
+    });
 
     const fresh = read('config.json');
     if (inspectFn(targetRepo).key !== s.key) {
@@ -695,6 +710,7 @@ export async function processJob(config, store, services = {}, manual = false, o
     if (reserved) {
       const durationSeconds = runtimeStartedAt ? (Date.now() - runtimeStartedAt) / 1000 : 0;
       if(item.plan){item.runtimeSeconds=Math.ceil(durationSeconds);item.estimatedUnits=Number((durationSeconds*config.rate/3600).toFixed(6))}
+      const cleanupUnconfirmed = cleanupFailed || (isDefaultStore(store)&&read('pending.json')?.jobId===item.id);
       try {
         settleForStore(
           item.id,
@@ -703,15 +719,20 @@ export async function processJob(config, store, services = {}, manual = false, o
             config,
             runtimeCreated: Boolean(allocatedRuntimeId),
             cancelled: item.state === VERDICTS.CANCELLED,
-            cleanupUnconfirmed: cleanupFailed || (isDefaultStore(store)&&read('pending.json')?.jobId===item.id),
+            cleanupUnconfirmed,
             failed: item.state !== VERDICTS.PASS,
           },
           store,
           options.homeDir
         );
+        item.budgetSettlementStatus = cleanupUnconfirmed ? 'UNCONFIRMED' : 'SETTLED';
+        item.runtimeLifecycleState = cleanupUnconfirmed ? 'RECOVERY_REQUIRED' : 'SETTLED';
       } catch {
+        item.budgetSettlementStatus = 'UNCONFIRMED';
         if(isDefaultStore(store)){item.state='BLOCKED';item.status='Budget settlement failed. Inspect the ledger.'}
       }
+    } else {
+      item.budgetSettlementStatus = 'NOT_RESERVED';
     }
     if (activeJobId === item.id) {
       activeJobController = null;

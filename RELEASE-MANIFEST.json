@@ -99,8 +99,8 @@
     },
     {
       "path": "autopilot/account.mjs",
-      "bytes": 18536,
-      "sha256": "00003524c3e8674e76b1e84cc9c7c45fa6d5f285912513ed066fbdef3371825d"
+      "bytes": 26786,
+      "sha256": "f6791a0b8bce51fa6af1bb6ca1a7299d73efd0360ff0342e040229b257d73706"
     },
     {
       "path": "autopilot/admission.mjs",
@@ -114,8 +114,8 @@
     },
     {
       "path": "autopilot/budget.mjs",
-      "bytes": 20599,
-      "sha256": "5f9530f006da9dd3eb3c9a3c981b0310bfe40a5a0772d6776635dd1cba6cbba7"
+      "bytes": 26821,
+      "sha256": "14aa506103dae76f7763ca02cf5a4935a10dd9fbb550c9e1d4f1965f9d7430de"
     },
     {
       "path": "autopilot/build-guard.mjs",
@@ -124,8 +124,8 @@
     },
     {
       "path": "autopilot/cli.mjs",
-      "bytes": 15964,
-      "sha256": "a2a8f376b7331238f289d386d411a3508712a6603156a7305e3d2ae7fda70cf5"
+      "bytes": 17544,
+      "sha256": "d91db889387fed6a125fd8220ecae4735cab00771f2c83eb55c21689bfce945a"
     },
     {
       "path": "autopilot/diagnostics.mjs",
@@ -134,8 +134,8 @@
     },
     {
       "path": "autopilot/engine.mjs",
-      "bytes": 48582,
-      "sha256": "156beba2856af940031756b558cc1b120944b7562fbe1dc41c2627d62930c836"
+      "bytes": 49781,
+      "sha256": "25bdfe6d53951fe6a1276850e0534088c8f0548f44d3a319036249b88027a6a9"
     },
     {
       "path": "autopilot/execution-journal.mjs",
@@ -199,8 +199,8 @@
     },
     {
       "path": "autopilot/shell.ps1",
-      "bytes": 14031,
-      "sha256": "5e7daeb873966b8b6119e568d5a63127915562360a51b03abcb1879aa36f1317"
+      "bytes": 14358,
+      "sha256": "7da125d8bd3d1388d38830f202d30f913f78c1ecbe8eb7b5f62576b8a6f9d1c4"
     },
     {
       "path": "autopilot/source.mjs",
@@ -239,8 +239,8 @@
     },
     {
       "path": "centre/execution-router.mjs",
-      "bytes": 5894,
-      "sha256": "9ccec456b6d68503ec4105345792564a884662c218719db7849f888226888c94"
+      "bytes": 6288,
+      "sha256": "873529935991799822d174f3b4d83904143cf39348950436a85ad62a3d7a2c32"
     },
     {
       "path": "centre/index.html",
@@ -294,13 +294,13 @@
     },
     {
       "path": "Check-RepX.cmd",
-      "bytes": 278,
-      "sha256": "56ab06117c352b322f312be60d9b71190bb7ad2fc4148fc8ee5d7d84c1402fad"
+      "bytes": 286,
+      "sha256": "31b5b714f6939d1fd9592ef95098f0d90be8da8225916dcc71315e30255a2f4b"
     },
     {
       "path": "Check-Studio-Version.cmd",
-      "bytes": 123,
-      "sha256": "a0cfbe2c91e79046c781bc0d39162727607d81c20c08ce15777d256f9441c323"
+      "bytes": 130,
+      "sha256": "5fdbb08f84c3f981b534f047926a0e7311fe7b4e080c0e526db1009b8fcbd6df"
     },
     {
       "path": "colab/check.mjs",
@@ -629,8 +629,8 @@
     },
     {
       "path": "Export-RepX.cmd",
-      "bytes": 212,
-      "sha256": "2f925f303c70ac1a6e362121dfe12b999088246e507014889ef5f6adec1475df"
+      "bytes": 218,
+      "sha256": "f11b8080ac25a2bbbea609ee2dc77195da5441776c96b11fcebe3b7459de2f45"
     },
     {
       "path": "favicon.svg",
@@ -829,18 +829,18 @@
     },
     {
       "path": "infrastructure.mjs",
-      "bytes": 9248,
-      "sha256": "f3239c67a76bf0a0f6a7b0c5ee1028fa145d2cb7a7b7bca7d8c5b7b5b72c6ea8"
+      "bytes": 10551,
+      "sha256": "78e47f9b820ca8bfe36a5554ae480edfd77967d44d804a1c28b2ffbf24d42a76"
     },
     {
       "path": "INSTALL.cmd",
-      "bytes": 200,
-      "sha256": "881d967aaac1c2f2f801f774e4d87801fc688240432637c40f6c636c01cf1657"
+      "bytes": 206,
+      "sha256": "080a447acafc3611f41ab23c6a2691be7c25e1c74bbad5e5139fb48ba3f0b149"
     },
     {
       "path": "local/dashboard-api.mjs",
-      "bytes": 47951,
-      "sha256": "746300dbb9bcc3d47553f0b6cd925e83050106bfa8b99d37faed101e49c101f9"
+      "bytes": 48965,
+      "sha256": "3186d9caf46d1dbe8c3bb4042626af020dd3ee50b3a69f756b9425bcc828d7ab"
     },
     {
       "path": "local/lifecycle.mjs",
@@ -854,8 +854,8 @@
     },
     {
       "path": "local/main.js",
-      "bytes": 72049,
-      "sha256": "98930deb45d835501dde2ef4f9f3b3c5138794724ea2f8b020e243abe2d58920"
+      "bytes": 73169,
+      "sha256": "4c27a642d3a110c3330e3a15b2611a0a1057930d99a7f2eb826794899cdf3408"
     },
     {
       "path": "local/operations.css",
@@ -894,8 +894,8 @@
     },
     {
       "path": "local/shell.html",
-      "bytes": 77642,
-      "sha256": "2cd4ef5352e6290720d4f209344467042cbb6e8696fe6d50019f476f0bbd1cd6"
+      "bytes": 77743,
+      "sha256": "bccb444e037df90e1c40d7a882b7a5414c1c9c8ac9e92aa205f4a78c91b7487b"
     },
     {
       "path": "maintenance.mjs",
@@ -939,8 +939,8 @@
     },
     {
       "path": "Restart-V19.cmd",
-      "bytes": 108,
-      "sha256": "e0499293d1caae06da57da88876669d0d4bac85271e76210ef7227380ffa4027"
+      "bytes": 113,
+      "sha256": "82618a2fe1d69fec6ad99af369e8ea04a5b5e67359180b305a00d83b9168b68f"
     },
     {
       "path": "retry-policy.mjs",
@@ -974,43 +974,43 @@
     },
     {
       "path": "Setup-V21.cmd",
-      "bytes": 201,
-      "sha256": "f52a65a14111c49895bb9595828666ded08e04c9137337950bfc80ac6eb75bc0"
+      "bytes": 209,
+      "sha256": "088cdf36763860425e37ada825b65d97f44bda2ed12f3262754cca338d72b8d8"
     },
     {
       "path": "Start-CI-Controls.cmd",
-      "bytes": 347,
-      "sha256": "7e041d4510ecd595703928ff32a774137f99fbe95cc3091a20de234a1fdbb767"
+      "bytes": 355,
+      "sha256": "2d50bac80291269036627a0b47ce43931e1e290ea83f869dd4e054a1918c7b54"
     },
     {
       "path": "Start-CI-Deployment.cmd",
-      "bytes": 406,
-      "sha256": "444de9c521a8e993af88bc0bcd262fa34da16a6a594eba003f5cc8900760086b"
+      "bytes": 416,
+      "sha256": "1795f021454a6cf92df8c5f185ac2d1c4a4b0ede4c14d4f2492a7a78079fe5f1"
     },
     {
       "path": "Start-CI-Monitor.cmd",
-      "bytes": 402,
-      "sha256": "f550205a7c13e1f866b555d5ab064b6244a903bb73650cea4f1a93214e6968e2"
+      "bytes": 411,
+      "sha256": "46fb513998492045df96ff8a0a097f81eeae135e6d2b5dbe3ee9519ccbf9237e"
     },
     {
       "path": "Start-CI-Orchestrator.cmd",
-      "bytes": 345,
-      "sha256": "b1e82d83749ba9a71193bd6bea46f05439ec64b058c2ad4e70df3f0ec6b41cd9"
+      "bytes": 354,
+      "sha256": "a122ac6f18b505b858a7a7fe0607bc5c293cb07911bcc05277b52c4e204f4eaf"
     },
     {
       "path": "Start-CI-Portfolio.cmd",
-      "bytes": 307,
-      "sha256": "38315efd68d9a306e907e9d5f427072443fd465a71387fd673d3acaace66f0be"
+      "bytes": 315,
+      "sha256": "ac7e965206380b071a053631a941f2f1a79809ab592a224b074078c0decc5309"
     },
     {
       "path": "Start-CI-Reviewed-Retry.cmd",
-      "bytes": 442,
-      "sha256": "5dac2f26d4edc80b19986775d5ffb3a7d3e477fbb026d70a383ac1341ab9ec29"
+      "bytes": 452,
+      "sha256": "fb144dddacb50db1eaa44e4eb9a86fa4653ceb8fbcff66121771ef981ffd9f47"
     },
     {
       "path": "Start-CI-Tray.cmd",
-      "bytes": 200,
-      "sha256": "57fdc9386836e59ba7b74d55a9620c4229fb7192d544fe8423d41777ce57606f"
+      "bytes": 205,
+      "sha256": "3cee89a8fe6648c857fe50a64cbca4cddf106b21a8bc6766dd6b798dd3b735ab"
     },
     {
       "path": "START-HERE.md",
@@ -1019,33 +1019,33 @@
     },
     {
       "path": "Start-V13-Release-Check.cmd",
-      "bytes": 571,
-      "sha256": "de92c40b23501e08a0d72dc2bdf703212ada952b210edeae21d04eeeb6a4fe04"
+      "bytes": 588,
+      "sha256": "8c413ab0d12dc4695b4bf0a348b53fe82a275bd52b20d665904b3cb42ff4d1c9"
     },
     {
       "path": "Start-V14-Release-Check.cmd",
-      "bytes": 571,
-      "sha256": "de92c40b23501e08a0d72dc2bdf703212ada952b210edeae21d04eeeb6a4fe04"
+      "bytes": 588,
+      "sha256": "8c413ab0d12dc4695b4bf0a348b53fe82a275bd52b20d665904b3cb42ff4d1c9"
     },
     {
       "path": "Start-V15-Release-Check.cmd",
-      "bytes": 588,
-      "sha256": "a8866dae8694b2a36066b4678ae04e1d0a592703d078b7a6d1c1de16a890abe2"
+      "bytes": 605,
+      "sha256": "042d997b2888d74492437750cb3eedfce42518ed83250b680baa9cdb2ce3f33c"
     },
     {
       "path": "Start-V19-Tray.cmd",
-      "bytes": 127,
-      "sha256": "e06545239f4af4b00aa391dbd8bdcdf6c66560f5099c2bc57932e5a6592ab37b"
+      "bytes": 132,
+      "sha256": "287b33f3275f10cd222b0543f4e27c7fa65fce03a5a72f7ae914d8e58c316363"
     },
     {
       "path": "Start-Workstation-Acceptance.cmd",
-      "bytes": 261,
-      "sha256": "aae7376359f6ea12a2227c9b9a9315a8aa1a99e23269530cf3ec01a41ea2837a"
+      "bytes": 269,
+      "sha256": "a69490acd536aad5f5b7b33d2eeb9aa63f430c49ef1d571c001ba912caea127b"
     },
     {
       "path": "START.cmd",
-      "bytes": 337,
-      "sha256": "1dc770da11c6565fb6967f17a834f197f27ebc005dd0d83ef17b1c64e3400edd"
+      "bytes": 344,
+      "sha256": "467aa69b94153b7d38ac9f6a4727d5e850c16b06aac1839960bf9d2d4fb69a62"
     },
     {
       "path": "state-machine.mjs",
@@ -1054,18 +1054,18 @@
     },
     {
       "path": "Stop-V19.cmd",
-      "bytes": 105,
-      "sha256": "027a42f50d25bece398be22cbd0af9248699de83c0dabc781a1c00e861cd4003"
+      "bytes": 110,
+      "sha256": "7e89cf95acd23a9ec68566336c17a1e67381aab07f5e18c7a5877c11dde9af17"
     },
     {
       "path": "Studio-Agent.cmd",
-      "bytes": 98,
-      "sha256": "f4811c7380dc8da4c8a3ea36d5cfe8673c6dd46c0c05b01253d56305db40d8a8"
+      "bytes": 103,
+      "sha256": "b67462489de7a50aebe21485d3ccf4ba93a239a5156e1051205153091b46a7da"
     },
     {
       "path": "Studio.cmd",
-      "bytes": 78,
-      "sha256": "fec6247edb6192a665b77722cdebac4d911e206ebdf86db7b77bd47e52e222ba"
+      "bytes": 83,
+      "sha256": "d295ede9199a23a5e9b6701b2330036016a4451abb9f1243cce87651c4cbe990"
     },
     {
       "path": "studio.mjs",
@@ -1221,6 +1221,11 @@
       "path": "tests/browser-recovery-storage.py",
       "bytes": 4473,
       "sha256": "28b8719cd7985c620f76a197628a34aafcf25a27dc7a46891cb4168b90037712"
+    },
+    {
+      "path": "tests/browser-responsive-matrix.py",
+      "bytes": 12743,
+      "sha256": "1a838f7b59d083964c010d7e12048399b7af0a741e29288201f96491819c51ee"
     },
     {
       "path": "tests/browser-runner-premium.py",
@@ -1503,9 +1508,19 @@
       "sha256": "3801ef2c419b6bc67482bee63ab4c757ef7c4424649c97b4cfcc2784047060d2"
     },
     {
+      "path": "tests/v21-ci-packaging.test.mjs",
+      "bytes": 6713,
+      "sha256": "6d3135a364f7325ccd2fd42a26d071c562ecd4317d9e8657bac04a3f7b371436"
+    },
+    {
+      "path": "tests/v21-colab-cleanup-budget.test.mjs",
+      "bytes": 10900,
+      "sha256": "85d4c701a2d4e706cc9902747cb8c8d5f601d31d48767565fbdcab6798247dec"
+    },
+    {
       "path": "tests/v21-final-stabilization.test.mjs",
-      "bytes": 12840,
-      "sha256": "641a5a3c41b86819333978aafac266bc64d0cca941088645d02403fd7706e2ae"
+      "bytes": 13711,
+      "sha256": "8022618b79408c607b5f6304b1f55ff1524ad9d0d3edda8b6fd3353a72676268"
     },
     {
       "path": "tests/vitest-counts.test.mjs",
@@ -1819,88 +1834,88 @@
     },
     {
       "path": "validation-engine.mjs",
-      "bytes": 105198,
-      "sha256": "5678f36066785f664656a068185fab95afbcf91e0206f7d06bed9e8e719110bc"
+      "bytes": 105896,
+      "sha256": "6dca2e68a511daa2d7ac0f3b3d2ffb7e6f35b555ae9011b5ee79aabe78764177"
     },
     {
       "path": "Verify-Lifecycle.cmd",
-      "bytes": 314,
-      "sha256": "29a6a0d7f11734dd82330c07704abd4cce92fa06f2f08d22fa7af5afe90e9c66"
+      "bytes": 323,
+      "sha256": "acc184b8fc48fadc0e9a047636534ec4c5724b7179c6236590bfafaf760d7512"
     },
     {
       "path": "Verify-V17.cmd",
-      "bytes": 335,
-      "sha256": "11d36dcc20bc6cee41c359bd1f06a46c6de18a244a526f8007836cdee963cb3c"
+      "bytes": 345,
+      "sha256": "a1b56e32e87ef2220ba9d669110626f13480b6a772c50131db6a6c3a60a93915"
     },
     {
       "path": "Verify-V18.cmd",
-      "bytes": 335,
-      "sha256": "11d36dcc20bc6cee41c359bd1f06a46c6de18a244a526f8007836cdee963cb3c"
+      "bytes": 345,
+      "sha256": "a1b56e32e87ef2220ba9d669110626f13480b6a772c50131db6a6c3a60a93915"
     },
     {
       "path": "Verify-V19.cmd",
-      "bytes": 310,
-      "sha256": "fad70073887b2549aa84c601140f45f4b5438fd8826427367a15246fb0742c34"
+      "bytes": 319,
+      "sha256": "90f8c7ca6271073a353f8270aa2afaf94a2878f8e1767eb0b9b99fb26ea1d4f5"
     },
     {
       "path": "Verify-V21.cmd",
-      "bytes": 211,
-      "sha256": "313acf4be362fa78a5c7fa87dd0210b468036911f1296c20d82491b8bd7a2a11"
+      "bytes": 218,
+      "sha256": "1ef3dc8944b3ba61cc17a86e6e1611fcd50e13a6d4dc79c3fe9cb4b6a2f16e24"
     },
     {
       "path": "windows/CI-Tray.ps1",
-      "bytes": 3219,
-      "sha256": "fce5fc8ace1e3732d3ca3dbbf22573e8b7f438952cf3455ab3673d20562558ee"
+      "bytes": 3262,
+      "sha256": "3aa60a15eb45681d60eec52db878d4bacda8fd0bf0384b009422a4cd7e536075"
     },
     {
       "path": "windows/Connect-Centre.ps1",
-      "bytes": 1896,
-      "sha256": "66cc4868902173afc9a23feda0d4fda99f56523c78f3b99222f1e75dd97a3c32"
+      "bytes": 1936,
+      "sha256": "399209fe41ce29a2ee108e4b2b9d30f1bad6f9f30e0255fadc12e84896390e56"
     },
     {
       "path": "windows/Get-StudioStatus.ps1",
-      "bytes": 6094,
-      "sha256": "d2e8c98402cf49296df4746dbde424602b9b4045fa16e5e51579ac6b51e19402"
+      "bytes": 6229,
+      "sha256": "58cbd1de38a16e8b5cf42cd05c98053264ab762e8dae648c52407cf3f98e13f1"
     },
     {
       "path": "windows/Install-StudioStartup.ps1",
-      "bytes": 2845,
-      "sha256": "9ed2ad5b37bdf570ca06b389c5a9757be2ae5a405193185bf131f03554ead1b6"
+      "bytes": 2897,
+      "sha256": "ca98a2e5dc7c8aff524c21fc6273619545ea6a2432d84426be300e7bca51cff5"
     },
     {
       "path": "windows/Read-Infrastructure.ps1",
-      "bytes": 2031,
-      "sha256": "cd365eb759d65e53067b922697d78f95769d2e2c162bdb2698d880009cde50eb"
+      "bytes": 2067,
+      "sha256": "7150a1d706b174d760a213ce9c4e6541c4e1f01bb40ae375716ecc233998609f"
     },
     {
       "path": "windows/Restart-Studio.ps1",
-      "bytes": 1382,
-      "sha256": "6bc1cc63bbb750e8cd44e62033c4e5fa8cc5b1c5e89e8c55836623142da4ec01"
+      "bytes": 1412,
+      "sha256": "d5543a20e27a7e0bb80a029b4a1ba9ff15287e74d8ee766a871485a5a2b61ed3"
     },
     {
       "path": "windows/Start-Studio.ps1",
-      "bytes": 12786,
-      "sha256": "760155312a41a070acb09e5562903555921f8e494bfbd716b32feeff609460ae"
+      "bytes": 13096,
+      "sha256": "72da73f1d8336aa6cbd56a2e9661e4362f7a78c54f6dc5d4b41aec19d98d969f"
     },
     {
       "path": "windows/Stop-Studio.ps1",
-      "bytes": 4296,
-      "sha256": "c88c56228d07a0def0de1e4f488de320e06838fcbee4c07c031ed04afa44cd1d"
+      "bytes": 4396,
+      "sha256": "2d862d760846eafd55cb666a49aeb8e4c576c70608b0b224112827e91aeafd6c"
     },
     {
       "path": "windows/Studio-Common.ps1",
-      "bytes": 5456,
-      "sha256": "0ec63f217c228cfc9d65ad2d81d4656563056e29b69f6ed727a22c61be49ceba"
+      "bytes": 5600,
+      "sha256": "7fc36fe76e18fd7edc6049e6c6edc9e9148f4d09e4b034f549a08b26f8e8f3aa"
     },
     {
       "path": "windows/Uninstall-StudioStartup.ps1",
-      "bytes": 1483,
-      "sha256": "f773bafb1caf2a35d490fde75f109f87cc69ca7689943191318adfb654cbcb3d"
+      "bytes": 1521,
+      "sha256": "49a04a7258b02ffb8789860b25f72c64186b380737fd71ba544a4c41cfe763a9"
     },
     {
       "path": "windows/V19-Tray.ps1",
-      "bytes": 2686,
-      "sha256": "8219358fcfa64909cbe3b827024a54877ba391084099e3e54990ef49e12557ea"
+      "bytes": 2725,
+      "sha256": "6cc774c5b8dfb937f02bab8782395ba788d70b4b0f07f4e32b499920b280d862"
     },
     {
       "path": "workspaces.json",

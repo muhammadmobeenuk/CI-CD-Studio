@@ -23,6 +23,23 @@ export async function readWindows(){
  return JSON.parse(stdout.trim().replace(/^\uFEFF/,''));
 }
 const RUNNER_DIR=process.env.REPX_RUNNER_DIR||'D:\\WorkStation\\RepX-CI-Runner';
+const MODERN_SSH_KEX='curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256';
+export function resolveVmHostKeyAlias(knownHostsText,targetHost){
+ if(!knownHostsText||!targetHost)return null;
+ const lines=String(knownHostsText).split(/\r?\n/).map(l=>l.trim()).filter(l=>l&&!l.startsWith('#'));
+ const pinned=new Set();
+ for(const line of lines){
+  const hostField=line.split(/\s+/)[0]||'';
+  if(!hostField||hostField.startsWith('|'))continue;
+  const tokens=hostField.split(',').map(t=>t.trim()).filter(Boolean);
+  if(tokens.includes(targetHost))return null;
+  for(const t of tokens){
+   if(t.includes('*')||t.includes('?'))return null;
+   pinned.add(t);
+  }
+ }
+ return pinned.size===1?[...pinned][0]:null;
+}
 export function resolveVmTarget(){
  let target=process.env.REPX_VM_SSH_HOST||'';
  if(!target){
@@ -32,13 +49,21 @@ export function resolveVmTarget(){
   }catch{}
  }
  if(!target)target='ciadmin@172.23.163.46';
- return {target,keyPath:path.join(RUNNER_DIR,'.keys','ciadmin_ed25519'),knownHostsPath:path.join(RUNNER_DIR,'.keys','known_hosts')};
+ const keyPath=path.join(RUNNER_DIR,'.keys','ciadmin_ed25519');
+ const knownHostsPath=path.join(RUNNER_DIR,'.keys','known_hosts');
+ const targetHost=target.includes('@')?target.split('@').slice(1).join('@'):target;
+ let hostKeyAlias=null;
+ try{
+  hostKeyAlias=resolveVmHostKeyAlias(readFileSync(knownHostsPath,'utf8'),targetHost);
+ }catch{}
+ return {target,keyPath,knownHostsPath,hostKeyAlias,kexAlgorithms:MODERN_SSH_KEX};
 }
 async function readLinuxVmSsh(){
- const {target,keyPath,knownHostsPath}=resolveVmTarget();
+ const {target,keyPath,knownHostsPath,hostKeyAlias,kexAlgorithms}=resolveVmTarget();
  try{
   const cmd='cat /proc/meminfo; echo ==LOAD==; cat /proc/loadavg; echo ==CPU==; nproc; echo ==DISK==; df -B1 --output=size,avail /; echo ==SVC==; systemctl is-active actions.runner.muhammadmobeenuk-RepX-AI.repx-ci-vm.service || true; echo ==VMSTAT==; grep ^oom_kill /proc/vmstat || true; echo ==CGROUP==; cat /sys/fs/cgroup/system.slice/actions.runner.muhammadmobeenuk-RepX-AI.repx-ci-vm.service/memory.events 2>/dev/null || true; echo ==PEAK==; cat /sys/fs/cgroup/system.slice/actions.runner.muhammadmobeenuk-RepX-AI.repx-ci-vm.service/memory.peak 2>/dev/null || true; echo ==SWAPPEAK==; cat /sys/fs/cgroup/system.slice/actions.runner.muhammadmobeenuk-RepX-AI.repx-ci-vm.service/memory.swap.peak 2>/dev/null || true';
-  const {stdout}=await exec('ssh',['-i',keyPath,'-o',`UserKnownHostsFile=${knownHostsPath}`,'-o','StrictHostKeyChecking=yes','-o','BatchMode=yes','-o','ConnectTimeout=3',target,cmd],{timeout:6000,maxBuffer:262144,windowsHide:true});
+  const sshArgs=['-i',keyPath,'-o',`KexAlgorithms=${kexAlgorithms||MODERN_SSH_KEX}`,...(hostKeyAlias?['-o',`HostKeyAlias=${hostKeyAlias}`]:[]),'-o',`UserKnownHostsFile=${knownHostsPath}`,'-o','StrictHostKeyChecking=yes','-o','BatchMode=yes','-o','ConnectTimeout=3',target,cmd];
+  const {stdout}=await exec('ssh',sshArgs,{timeout:6000,maxBuffer:262144,windowsHide:true});
   const sec=(a,b)=>{const i=stdout.indexOf(a);if(i<0)return '';const s=stdout.slice(i+a.length);const j=b?s.indexOf(b):-1;return (j<0?s:s.slice(0,j)).trim();};
   const memRaw=stdout.split('==LOAD==')[0]||'';
   const kb=k=>{const m=memRaw.match(new RegExp(`^${k}:\\s+(\\d+)`,'m'));return m?Number(m[1])*1024:null;};

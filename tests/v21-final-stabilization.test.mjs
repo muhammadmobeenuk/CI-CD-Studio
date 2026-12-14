@@ -282,3 +282,15 @@ test('orchestrationLayout and probeOrchestration report STOPPED on unused port',
   });
   assert.equal(probe.state, 'STOPPED');
 });
+
+test('resolveVmHostKeyAlias and resolveVmTarget handle DHCP-rotated IP safely without wildcard or multi-host ambiguity', async () => {
+  const { resolveVmHostKeyAlias, resolveVmTarget } = await import('../infrastructure.mjs');
+  const pinnedKey = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHvMq0P9p1y21qHuqrydBAWMly/7l9axtLHFOvtV09C5';
+  assert.equal(resolveVmHostKeyAlias(`172.23.163.46 ${pinnedKey}\n`, '172.23.163.46'), null);
+  assert.equal(resolveVmHostKeyAlias(`172.23.163.46 ${pinnedKey}\n`, '172.31.101.97'), '172.23.163.46');
+  assert.equal(resolveVmHostKeyAlias(`* ${pinnedKey}\n`, '172.31.101.97'), null);
+  assert.equal(resolveVmHostKeyAlias(`172.23.163.46 ${pinnedKey}\n10.0.0.2 ${pinnedKey}\n`, '172.31.101.97'), null);
+  const vm = resolveVmTarget();
+  assert.match(vm.kexAlgorithms, /curve25519-sha256/);
+  assert.doesNotMatch(vm.kexAlgorithms, /sha1/i);
+});

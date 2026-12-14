@@ -7,10 +7,10 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline/promises';
 import { randomUUID } from 'node:crypto';
-import { access, connect, home, inspectAccount, load, save, terminateRuntime, verifyStoredCredentialsReadable } from './account.mjs';
+import { access, connect, home, inspectAccount, load, RUNTIME_VERIFICATION_OUTCOMES, save, terminateRuntime, verifyRuntimeTermination, verifyStoredCredentialsReadable } from './account.mjs';
 import { Blocked, identify, requireOk, screenRepository } from './source.mjs';
 import { addTrustedWorktree, listRepoWorktrees, removeTrustedWorktree } from './worktrees.mjs';
-import { clearFailedCleanup, getBudgetSummary, reserve } from './budget.mjs';
+import { clearFailedCleanup, getBudgetSummary, reconcileRuntimeCleanup, reserve } from './budget.mjs';
 import { classifyError, ERROR_CODES, redactSensitive, StudioError, validateCredentialFile, VERDICTS } from './diagnostics.mjs';
 import {
   resetAutomationState,
@@ -314,8 +314,37 @@ export async function main(argv = process.argv.slice(2)) {
       const idOnly = result.runtimeId;
       const pending = load('pending.json');
       if (pending?.runtime === idOnly || pending?.runtime === result.name) save('pending.json', null);
-      clearFailedCleanup(idOnly);
+      reconcileRuntimeCleanup(idOnly, { outcome: result.outcome || RUNTIME_VERIFICATION_OUTCOMES.CONFIRMED_TERMINATED, reconciledBy: 'cli-cleanup', jobId: pending?.jobId || null });
     }
+  } else if (mode === 'reconcile') {
+    const runtimeId = rest.find(x => !x.startsWith('--'));
+    requireOk(Boolean(runtimeId), 'Supply studio-* runtimeId to reconcile.');
+    const idOnly = String(runtimeId).replace(/^runtimes\//, '').trim();
+    requireOk(idOnly.startsWith('studio-'), 'Refusing to reconcile non-studio runtime: ' + idOnly);
+    const token = await access();
+    const verification = await verifyRuntimeTermination(idOnly, token);
+    if (verification.outcome !== RUNTIME_VERIFICATION_OUTCOMES.CONFIRMED_TERMINATED) {
+      throw new Blocked(`Cannot reconcile runtime ${idOnly}: ${verification.outcome} (${verification.reason})`);
+    }
+    const pending = load('pending.json');
+    const jobId = pending?.runtime === idOnly || pending?.name === verification.name ? pending?.jobId : null;
+    if (pending?.runtime === idOnly || pending?.name === verification.name) {
+      save('pending.json', null);
+    }
+    const reconciled = reconcileRuntimeCleanup(idOnly, {
+      outcome: verification.outcome,
+      reconciledBy: 'cli-reconcile',
+      jobId,
+    });
+    result = {
+      reconciled: true,
+      alreadyReconciled: reconciled.alreadyReconciled,
+      runtimeId: idOnly,
+      name: verification.name,
+      outcome: verification.outcome,
+      verification,
+      settlementDelta: reconciled.settlementDelta ?? 0,
+    };
   } else if(mode==='reliability'){
     result=inspectReliability();
   } else if(mode==='repair-local'){

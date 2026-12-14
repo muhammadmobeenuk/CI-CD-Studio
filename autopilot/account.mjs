@@ -251,6 +251,229 @@ export async function inspectAccount(token, send = fetch) {
   };
 }
 
+export const RUNTIME_VERIFICATION_OUTCOMES = Object.freeze({
+  CONFIRMED_TERMINATED: 'CONFIRMED_TERMINATED',
+  INCOMPLETE_INVENTORY: 'INCOMPLETE_INVENTORY',
+  MALFORMED_RESPONSE: 'MALFORMED_RESPONSE',
+  AUTH_FAILURE: 'AUTH_FAILURE',
+  NETWORK_TIMEOUT: 'NETWORK_TIMEOUT',
+  EVENTUAL_CONSISTENCY: 'EVENTUAL_CONSISTENCY',
+  STILL_ACTIVE: 'STILL_ACTIVE',
+  UNKNOWN: 'UNKNOWN',
+});
+
+function isNotFoundError(err) {
+  if (!err) return false;
+  if (err.mcpCode === 'NOT_FOUND' || err.httpStatus === 404) return true;
+  const msg = String(err.message || '');
+  return /requested entity was not found|not_found|404/i.test(msg);
+}
+
+function isAuthError(err) {
+  if (!err) return false;
+  if (err.mcpCode === 'UNAUTHENTICATED' || err.mcpCode === 'PERMISSION_DENIED') return true;
+  if (err.httpStatus === 401 || err.httpStatus === 403) return true;
+  return /unauthenticated|invalid authentication credentials|permission_denied/i.test(String(err.message || ''));
+}
+
+function isTimeoutError(err) {
+  if (!err) return false;
+  if (err.mcpCode === 'DEADLINE_EXCEEDED' || err.name === 'TimeoutError' || err.name === 'AbortError') return true;
+  return /timeout|timed out|deadline_exceeded|etimedout/i.test(String(err.message || ''));
+}
+
+function isTerminalRuntimeState(rt) {
+  const state = String(rt?.state || '').toUpperCase();
+  return state === 'TERMINATED' || state === 'STATE_TERMINATED' || state === 'DELETED' || state === 'STATE_DELETED';
+}
+
+/**
+ * Paginates `list_runtimes` with strict schema validation and bounded page count.
+ * Proto3 JSON omits empty repeated fields (`{}`), which is valid when no error/partial/token is present.
+ */
+export async function listAllRuntimes(token, send = fetch, options = {}) {
+  const maxPages = Math.max(1, Number(options.maxPages) || 20);
+  const timeoutMs = Number(options.timeoutMs) || 30000;
+  const runtimes = [];
+  const seenTokens = new Set();
+  let pageToken = undefined;
+
+  for (let page = 0; page < maxPages; page++) {
+    const args = pageToken ? { pageToken } : {};
+    const rtRaw = await rpc(send, token, 'list_runtimes', args, timeoutMs);
+
+    if (rtRaw === null || typeof rtRaw !== 'object') {
+      const err = new Error('Malformed list_runtimes response: expected object.');
+      err.verificationOutcome = RUNTIME_VERIFICATION_OUTCOMES.MALFORMED_RESPONSE;
+      throw err;
+    }
+    if (rtRaw.error || rtRaw.partial === true) {
+      const err = new Error('Runtime inventory incomplete: provider reported error or partial result.');
+      err.verificationOutcome = RUNTIME_VERIFICATION_OUTCOMES.INCOMPLETE_INVENTORY;
+      throw err;
+    }
+
+    let pageList;
+    if (Array.isArray(rtRaw)) {
+      pageList = rtRaw;
+    } else if ('runtimes' in rtRaw) {
+      if (!Array.isArray(rtRaw.runtimes)) {
+        const err = new Error('Malformed list_runtimes response: runtimes field is not an array.');
+        err.verificationOutcome = RUNTIME_VERIFICATION_OUTCOMES.MALFORMED_RESPONSE;
+        throw err;
+      }
+      pageList = rtRaw.runtimes;
+    } else {
+      // Proto3 JSON omits empty `runtimes` array -> `{}` (optionally with `nextPageToken`).
+      const allowedKeys = new Set(['runtimes', 'nextPageToken']);
+      if (Object.keys(rtRaw).some(k => !allowedKeys.has(k))) {
+        const err = new Error('Malformed list_runtimes response: unexpected keys in inventory object.');
+        err.verificationOutcome = RUNTIME_VERIFICATION_OUTCOMES.MALFORMED_RESPONSE;
+        throw err;
+      }
+      pageList = [];
+    }
+
+    if (pageList.some(r => !r || typeof r !== 'object' || typeof r.name !== 'string')) {
+      const err = new Error('Malformed list_runtimes response: runtime entry missing string name.');
+      err.verificationOutcome = RUNTIME_VERIFICATION_OUTCOMES.MALFORMED_RESPONSE;
+      throw err;
+    }
+
+    runtimes.push(...pageList);
+
+    const next = typeof rtRaw.nextPageToken === 'string' ? rtRaw.nextPageToken.trim() : '';
+    if (!next) {
+      return { runtimes, pages: page + 1, complete: true };
+    }
+    if (seenTokens.has(next)) {
+      const err = new Error('Runtime inventory incomplete: pagination token loop detected.');
+      err.verificationOutcome = RUNTIME_VERIFICATION_OUTCOMES.INCOMPLETE_INVENTORY;
+      throw err;
+    }
+    seenTokens.add(next);
+    pageToken = next;
+  }
+
+  const err = new Error(`Runtime inventory incomplete: exceeded maxPages (${maxPages}).`);
+  err.verificationOutcome = RUNTIME_VERIFICATION_OUTCOMES.INCOMPLETE_INVENTORY;
+  throw err;
+}
+
+/**
+ * Authoritatively verifies whether a runtime is terminated by cross-checking
+ * complete paginated `list_runtimes` inventory AND `get_runtime` for `runtimes/<id>`.
+ */
+export async function verifyRuntimeTermination(runtimeIdOrName, token, send = fetch, options = {}) {
+  const id = String(runtimeIdOrName || '').replace(/^runtimes\//, '').trim();
+  const name = 'runtimes/' + id;
+  const timeoutMs = Number(options.timeoutMs) || 30000;
+
+  let inventory;
+  try {
+    inventory = await listAllRuntimes(token, send, options);
+  } catch (err) {
+    const outcome = err.verificationOutcome
+      || (isAuthError(err) ? RUNTIME_VERIFICATION_OUTCOMES.AUTH_FAILURE
+        : isTimeoutError(err) ? RUNTIME_VERIFICATION_OUTCOMES.NETWORK_TIMEOUT
+        : RUNTIME_VERIFICATION_OUTCOMES.UNKNOWN);
+    return {
+      outcome,
+      verified: false,
+      terminated: false,
+      runtimeId: id,
+      name,
+      reason: redactSensitive(err?.message || 'Inventory check failed', 200),
+      cause: err,
+    };
+  }
+
+  const listedEntry = inventory.runtimes.find(r => r.name === name) || null;
+
+  let getRuntimeResult = null;
+  let getRuntimeNotFound = false;
+  let getRuntimeError = null;
+  try {
+    getRuntimeResult = await rpc(send, token, 'get_runtime', { name }, timeoutMs);
+  } catch (err) {
+    if (isNotFoundError(err)) {
+      getRuntimeNotFound = true;
+    } else if (isAuthError(err)) {
+      return {
+        outcome: RUNTIME_VERIFICATION_OUTCOMES.AUTH_FAILURE,
+        verified: false,
+        terminated: false,
+        runtimeId: id,
+        name,
+        reason: redactSensitive(err?.message || 'Authentication failed during get_runtime', 200),
+        cause: err,
+      };
+    } else if (isTimeoutError(err)) {
+      return {
+        outcome: RUNTIME_VERIFICATION_OUTCOMES.NETWORK_TIMEOUT,
+        verified: false,
+        terminated: false,
+        runtimeId: id,
+        name,
+        reason: redactSensitive(err?.message || 'Timeout during get_runtime', 200),
+        cause: err,
+      };
+    } else {
+      getRuntimeError = err;
+    }
+  }
+
+  if (getRuntimeError) {
+    return {
+      outcome: RUNTIME_VERIFICATION_OUTCOMES.UNKNOWN,
+      verified: false,
+      terminated: false,
+      runtimeId: id,
+      name,
+      reason: redactSensitive(getRuntimeError?.message || 'get_runtime failed', 200),
+      cause: getRuntimeError,
+    };
+  }
+
+  const getSaysTerminated = getRuntimeNotFound || (getRuntimeResult && isTerminalRuntimeState(getRuntimeResult));
+  const listSaysAbsent = !listedEntry;
+
+  if (listSaysAbsent && getSaysTerminated) {
+    return {
+      outcome: RUNTIME_VERIFICATION_OUTCOMES.CONFIRMED_TERMINATED,
+      verified: true,
+      terminated: true,
+      runtimeId: id,
+      name,
+      pagesChecked: inventory.pages,
+      getRuntimeNotFound,
+      reason: getRuntimeNotFound ? 'Absent from inventory and get_runtime returned NOT_FOUND.' : 'Absent from inventory and get_runtime reported terminal state.',
+    };
+  }
+
+  if (!listSaysAbsent && !getSaysTerminated) {
+    return {
+      outcome: RUNTIME_VERIFICATION_OUTCOMES.STILL_ACTIVE,
+      verified: false,
+      terminated: false,
+      runtimeId: id,
+      name,
+      reason: 'Runtime still present in inventory and active in get_runtime.',
+    };
+  }
+
+  return {
+    outcome: RUNTIME_VERIFICATION_OUTCOMES.EVENTUAL_CONSISTENCY,
+    verified: false,
+    terminated: false,
+    runtimeId: id,
+    name,
+    reason: listSaysAbsent
+      ? 'Absent from list_runtimes but get_runtime still reports runtime.'
+      : 'get_runtime reports terminated/not found but list_runtimes still lists runtime.',
+  };
+}
+
 /**
  * Safely deletes ONLY Studio-managed (`studio-*`) runtimes with post-delete verification.
  * NEVER touches or deletes pre-existing non-`studio-*` user runtimes.
@@ -273,7 +496,7 @@ export async function terminateRuntime(runtimeIdOrName, token, send = fetch, opt
   try {
     await rpc(send, token, 'delete_runtime', { name }, 60000);
   } catch (err) {
-    if (err?.mcpCode === 'NOT_FOUND' || err?.httpStatus === 404) {
+    if (isNotFoundError(err)) {
       alreadyAbsent = true;
     } else if (err?.mcpCode === 'DEADLINE_EXCEEDED' || err?.mcpCode === 'UNAVAILABLE') {
       // Proceed to post-delete verification to see if deletion actually completed
@@ -284,32 +507,39 @@ export async function terminateRuntime(runtimeIdOrName, token, send = fetch, opt
 
   const maxChecks = options.maxVerifyChecks ?? 3;
   const verifyDelayMs = options.verifyDelayMs ?? 1500;
+  let lastVerification = null;
   for (let checkIdx = 0; checkIdx < maxChecks; checkIdx++) {
-    try {
-      const rtRaw = await rpc(send, token, 'list_runtimes', {}, 30000);
-      const list = Array.isArray(rtRaw?.runtimes) ? rtRaw.runtimes : Array.isArray(rtRaw)?rtRaw:null;
-      if(!list||rtRaw.nextPageToken||rtRaw.error||list.some(r=>typeof r?.name!=='string'))throw Error('Runtime inventory incomplete.');
-      const stillExists = list.find(r => r.name === name);
-      if (!stillExists) {
-        return { deleted: true, verified: true, alreadyAbsent, runtimeId: id, name };
-      }
-    } catch (err) {
-      // NOT_FOUND from the inventory endpoint does not prove this runtime is absent.
-      if (checkIdx === maxChecks - 1) {
-        throw new StudioError(
-          ERROR_CODES.CLEANUP_REQUIRED,
-          'Post-delete verification failed for runtime ' + id + ': ' + redactSensitive(err?.message, 200),
-          { runtimeId: id, cause: err }
-        );
-      }
+    lastVerification = await verifyRuntimeTermination(id, token, send, options);
+    if (lastVerification.outcome === RUNTIME_VERIFICATION_OUTCOMES.CONFIRMED_TERMINATED) {
+      return {
+        deleted: true,
+        verified: true,
+        alreadyAbsent,
+        runtimeId: id,
+        name,
+        outcome: lastVerification.outcome,
+        verification: lastVerification,
+      };
     }
-    if (checkIdx < maxChecks - 1) await delay(verifyDelayMs);
+    if (lastVerification.outcome === RUNTIME_VERIFICATION_OUTCOMES.AUTH_FAILURE) {
+      throw new StudioError(
+        ERROR_CODES.EXPIRED_AUTH,
+        'Post-delete verification failed for runtime ' + id + ': ' + lastVerification.reason,
+        { runtimeId: id, outcome: lastVerification.outcome, cause: lastVerification.cause }
+      );
+    }
+    if (checkIdx < maxChecks - 1) await delay(verifyDelayMs * Math.pow(2, checkIdx));
   }
+
+  const outcome = lastVerification?.outcome || RUNTIME_VERIFICATION_OUTCOMES.UNKNOWN;
+  const message = outcome === RUNTIME_VERIFICATION_OUTCOMES.STILL_ACTIVE
+    ? 'Runtime ' + id + ' still reported active after delete_runtime; manual verification required.'
+    : 'Post-delete verification failed for runtime ' + id + ' (' + outcome + '): ' + (lastVerification?.reason || 'unknown');
 
   throw new StudioError(
     ERROR_CODES.CLEANUP_REQUIRED,
-    'Runtime ' + id + ' still reported active after delete_runtime; manual verification required.',
-    { runtimeId: id }
+    message,
+    { runtimeId: id, outcome, verification: lastVerification }
   );
 }
 

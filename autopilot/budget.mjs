@@ -17,6 +17,7 @@ export function defaultAutomationHome() {
 }
 
 const roundUnits = n => Math.max(0, Math.round(n * 1e6) / 1e6);
+const roundSignedUnits = n => Math.round(n * 1e6) / 1e6;
 const utcDay = () => new Date().toISOString().slice(0, 10);
 
 /**
@@ -57,6 +58,7 @@ export function reserve(c, ledger, day) {
       activeRuntimes: Array.isArray(ledger.activeRuntimes) ? ledger.activeRuntimes : [],
       lastConfirmedShutdown: ledger.lastConfirmedShutdown ?? null,
       failedCleanups: Array.isArray(ledger.failedCleanups) ? ledger.failedCleanups : [],
+      failedCleanupsHistory: Array.isArray(ledger.failedCleanupsHistory) ? ledger.failedCleanupsHistory.slice(-100) : [],
       entries: Array.isArray(ledger.entries) ? ledger.entries.slice(-MAX_BUDGET_ENTRIES) : [],
     } : {}),
     schema: BUDGET_SCHEMA,
@@ -88,6 +90,7 @@ export function createEmptyLedger(config = {}, day = utcDay()) {
     activeRuntimes: [],
     lastConfirmedShutdown: null,
     failedCleanups: [],
+    failedCleanupsHistory: [],
     entries: [],
   };
 }
@@ -117,6 +120,7 @@ export function normalizeLedger(raw, config = {}, day = utcDay()) {
     activeRuntimes: Array.isArray(raw.activeRuntimes) ? raw.activeRuntimes.filter(Boolean) : [],
     lastConfirmedShutdown: raw.lastConfirmedShutdown && typeof raw.lastConfirmedShutdown === 'object' ? raw.lastConfirmedShutdown : null,
     failedCleanups: Array.isArray(raw.failedCleanups) ? raw.failedCleanups.filter(Boolean).slice(-50) : [],
+    failedCleanupsHistory: Array.isArray(raw.failedCleanupsHistory) ? raw.failedCleanupsHistory.filter(Boolean).slice(-100) : [],
     entries: Array.isArray(raw.entries) ? raw.entries.filter(Boolean).slice(-MAX_BUDGET_ENTRIES) : [],
   };
 }
@@ -150,6 +154,7 @@ export function writeLedgerFile(ledger, homeDir = defaultAutomationHome()) {
     allocated: Math.max(0, roundUnits(ledger.allocated || 0)),
     entries: Array.isArray(ledger.entries) ? ledger.entries.slice(-MAX_BUDGET_ENTRIES) : [],
     failedCleanups: Array.isArray(ledger.failedCleanups) ? ledger.failedCleanups.slice(-50) : [],
+    failedCleanupsHistory: Array.isArray(ledger.failedCleanupsHistory) ? ledger.failedCleanupsHistory.slice(-100) : [],
   };
   writeState(dest,clean);
   return clean;
@@ -432,6 +437,85 @@ export function clearFailedCleanup(runtimeId, options = {}) {
   }, homeDir);
 }
 
+export function reconcileRuntimeCleanup(runtimeId, details = {}, options = {}) {
+  const homeDir = options.homeDir || defaultAutomationHome();
+  const day = options.day || utcDay();
+  const id = String(runtimeId || '').replace(/^runtimes\//, '').trim();
+  return withBudgetLock(() => {
+    const raw = options.store ? options.store.read('budget.json') : readLedgerFile(homeDir);
+    const config = details.config || options.config || {};
+    const ledger = normalizeLedger(raw, config, day);
+    const matchedFailures = ledger.failedCleanups.filter(f => f.runtimeId === id);
+    const matchedActive = ledger.activeRuntimes.filter(r => r.runtimeId === id);
+
+    if (matchedFailures.length === 0 && matchedActive.length === 0) {
+      return { reconciled: true, alreadyReconciled: true, ledger };
+    }
+
+    const reconciledAt = new Date().toISOString();
+    const history = Array.isArray(ledger.failedCleanupsHistory) ? ledger.failedCleanupsHistory : [];
+    for (const f of matchedFailures) {
+      history.push({
+        ...f,
+        reconciledAt,
+        reconciliationOutcome: details.outcome || 'CONFIRMED_TERMINATED',
+        reconciledBy: details.reconciledBy || 'cli-reconcile',
+      });
+    }
+    ledger.failedCleanupsHistory = history.slice(-100);
+    ledger.failedCleanups = ledger.failedCleanups.filter(f => f.runtimeId !== id);
+    ledger.activeRuntimes = ledger.activeRuntimes.filter(r => r.runtimeId !== id);
+
+    const rate = Number.isFinite(config.rate) && config.rate > 0 ? config.rate : ledger.ratePerHour;
+    let settlementDelta = 0;
+    let settledDuration = Number.isFinite(details.durationSeconds) && details.durationSeconds >= 0 ? details.durationSeconds : null;
+    let lastMeasuredUnits = 0;
+
+    for (const entry of ledger.entries) {
+      if (entry && entry.type === 'settle_unconfirmed' && !entry.reconciled && (entry.runtimeId === id || (details.jobId && entry.jobId === details.jobId))) {
+        const dur = settledDuration !== null ? settledDuration : (Number.isFinite(entry.actualDurationSeconds) ? entry.actualDurationSeconds : 0);
+        const measured = rate > 0 ? roundUnits(rate * dur / 3600) : 0;
+        const originalEstimatedUnits = Number.isFinite(entry.estimatedUnits) ? entry.estimatedUnits : 0;
+        const delta = roundSignedUnits(measured - originalEstimatedUnits);
+        if (entry.day === ledger.day) {
+          ledger.spent = Math.max(0, roundUnits(ledger.spent + delta));
+        }
+        ledger.allocated = Math.max(0, roundUnits(ledger.allocated + delta));
+        entry.reconciled = true;
+        entry.reconciledAt = reconciledAt;
+        entry.originalEstimatedUnits = originalEstimatedUnits;
+        entry.reconciledMeasuredUnits = measured;
+        settlementDelta = roundSignedUnits(settlementDelta + delta);
+        settledDuration = dur;
+        lastMeasuredUnits = measured;
+      }
+    }
+
+    ledger.lastConfirmedShutdown = {
+      runtimeId: id,
+      name: 'runtimes/' + id,
+      confirmedAt: reconciledAt,
+      durationSeconds: settledDuration ?? 0,
+      estimatedUnits: lastMeasuredUnits,
+      usageSource: USAGE_SOURCE,
+      reconciled: true,
+    };
+
+    appendEntry(ledger, {
+      type: 'reconcile',
+      jobId: details.jobId || matchedFailures[0]?.jobId || matchedActive[0]?.jobId || null,
+      runtimeId: id,
+      day,
+      estimatedUnits: settlementDelta,
+      actualDurationSeconds: settledDuration ?? 0,
+      note: `Reconciled cleanup (${details.outcome || 'CONFIRMED_TERMINATED'}); failure history preserved.`,
+    });
+
+    const saved = options.store ? (options.store.write('budget.json', ledger), ledger) : writeLedgerFile(ledger, homeDir);
+    return { reconciled: true, alreadyReconciled: false, settlementDelta, ledger: saved };
+  }, homeDir);
+}
+
 /**
  * Returns a safe budget summary for CLI and Dashboard API.
  * Usage is explicitly tagged `estimated_from_duration` and `providerVerified: false`.
@@ -451,6 +535,36 @@ export function getBudgetSummary(config = null, options = {}) {
   const configuredAllowance = Number.isFinite(cfg?.units) ? cfg.units : ledger.configuredAllowance;
   const dailyLimitUtc = Number.isFinite(cfg?.daily) ? cfg.daily : ledger.dailyLimitUtc;
   const ratePerHour = Number.isFinite(cfg?.rate) ? cfg.rate : ledger.ratePerHour;
+  const dailyRemaining = Math.max(0, roundUnits(dailyLimitUtc - ledger.spent));
+  const allowanceRemaining = Math.max(0, roundUnits(configuredAllowance - ledger.allocated));
+
+  const unconfirmedItems = (ledger.entries || []).filter(e => e && e.type === 'settle_unconfirmed' && !e.reconciled);
+  const unconfirmedTotal = roundUnits(unconfirmedItems.reduce((sum, e) => sum + (Number.isFinite(e.estimatedUnits) ? e.estimatedUnits : 0), 0));
+
+  let providerEntitlement = null;
+  if (!options.store) {
+    const connPath = join(homeDir, 'connection.json');
+    if (existsSync(connPath)) {
+      try {
+        const conn = readState(connPath);
+        if (conn && typeof conn === 'object') {
+          providerEntitlement = {
+            tier: conn.subscription?.subscriptionTier || conn.subscription?.tier || null,
+            shapes: Array.isArray(conn.shapes) ? conn.shapes : [],
+            checkedAt: conn.checked || null,
+            ...(Number.isFinite(conn.subscription?.paidComputeUnitsBalance) ? { paidComputeUnitsBalance: conn.subscription.paidComputeUnitsBalance } : {}),
+            ...(Number.isFinite(conn.subscription?.remainingComputeUnits) ? { remainingComputeUnits: conn.subscription.remainingComputeUnits } : {}),
+          };
+        }
+      } catch {
+        providerEntitlement = null;
+      }
+    }
+  }
+
+  const lifecycleState = ledger.failedCleanups.length > 0
+    ? 'RECOVERY_REQUIRED'
+    : (ledger.activeRuntimes.length > 0 || ledger.activeReservation ? 'ACTIVE' : 'IDLE');
 
   return {
     schema: BUDGET_SCHEMA,
@@ -461,17 +575,38 @@ export function getBudgetSummary(config = null, options = {}) {
     ratePerHour,
     estimatedSpentToday: ledger.spent,
     estimatedAllocatedTotal: ledger.allocated,
-    estimatedRemainingDaily: Math.max(0, roundUnits(dailyLimitUtc - ledger.spent)),
-    estimatedRemainingAllowance: Math.max(0, roundUnits(configuredAllowance - ledger.allocated)),
+    estimatedRemainingDaily: dailyRemaining,
+    estimatedRemainingAllowance: allowanceRemaining,
     runsToday: ledger.count,
     maxRunsPerDay: MAX_DAILY_RUNS,
     usageSource: USAGE_SOURCE,
     providerVerified: false,
+    providerBillingAvailable: false,
+    confirmedProviderConsumption: null,
+    estimatedConsumption: {
+      daily: ledger.spent,
+      allocatedTotal: ledger.allocated,
+      usageSource: USAGE_SOURCE,
+    },
+    unconfirmedSettlement: {
+      totalUnits: unconfirmedTotal,
+      count: unconfirmedItems.length,
+      items: unconfirmedItems,
+    },
+    availableConfiguredBudget: {
+      dailyRemaining,
+      allowanceRemaining,
+      dailyCap: dailyLimitUtc,
+      configuredAllowance,
+    },
+    providerEntitlement,
+    lifecycleState,
     disclaimer: 'Usage is estimated from runtime duration and configured hourly rate; Google Colab quota/billing is authoritative.',
     activeReservation: ledger.activeReservation,
     activeRuntimes: ledger.activeRuntimes,
     lastConfirmedShutdown: ledger.lastConfirmedShutdown,
     failedCleanups: ledger.failedCleanups,
+    failedCleanupsHistory: ledger.failedCleanupsHistory,
     entries: ledger.entries,
   };
 }

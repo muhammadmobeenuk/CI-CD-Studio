@@ -42,10 +42,14 @@ jobs:
 
       - name: Verify clean release staging & manifest integrity
         run: |
-          node tools/stage-release.mjs --zip=dist-staging/RepX-CI-Studio-linux.zip
-          mkdir -p /tmp/repx-verify-stage
-          unzip -q dist-staging/RepX-CI-Studio-linux.zip -d /tmp/repx-verify-stage
-          node tools/verify-release.mjs --dir=/tmp/repx-verify-stage
+          STAGE_ROOT="$(mktemp -d "${RUNNER_TEMP:-/tmp}/repx-release.XXXXXX")"
+          trap 'rm -rf "$STAGE_ROOT"' EXIT
+          ZIP_PATH="$STAGE_ROOT/RepX-CI-Studio-linux.zip"
+          EXTRACT_DIR="$STAGE_ROOT/extracted"
+          mkdir -p "$EXTRACT_DIR"
+          node tools/stage-release.mjs --zip="$ZIP_PATH"
+          unzip -q "$ZIP_PATH" -d "$EXTRACT_DIR"
+          node tools/verify-release.mjs --dir="$EXTRACT_DIR"
 
       - name: Setup Python & Playwright for inherited browser regression suites
         uses: actions/setup-python@v5
@@ -77,13 +81,22 @@ jobs:
       - name: Run Windows PowerShell lifecycle & remediation tests
         shell: pwsh
         run: |
-          node --test --test-concurrency=1 tests/studio-lifecycle.test.mjs tests/v15-gold-certification.test.mjs tests/v15-premerge-remediation.test.mjs tests/v15-approval-and-security.test.mjs tests/v15-validation-engine.test.mjs tests/v15-antigravity-adapter.test.mjs tests/v15-state-machine.test.mjs tests/v15-release-staging.test.mjs
+          node --test --test-concurrency=1 tests/studio-lifecycle.test.mjs tests/v15-gold-certification.test.mjs tests/v15-premerge-remediation.test.mjs tests/v15-approval-and-security.test.mjs tests/v15-validation-engine.test.mjs tests/v15-antigravity-adapter.test.mjs tests/v15-state-machine.test.mjs tests/v15-release-staging.test.mjs tests/v21-ci-packaging.test.mjs tests/v21-colab-cleanup-budget.test.mjs tests/v21-final-stabilization.test.mjs
 
       - name: Stage & verify Windows clean release ZIP
         shell: pwsh
         run: |
-          node tools/stage-release.mjs --zip=dist-staging/RepX-CI-Studio-win.zip
-          $dest = Join-Path $env:TEMP 'repx-verify-win'
-          if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
-          Expand-Archive -Path 'dist-staging/RepX-CI-Studio-win.zip' -DestinationPath $dest -Force
-          node tools/verify-release.mjs --dir="$dest"
+          $tempBase = if ($env:RUNNER_TEMP) { $env:RUNNER_TEMP } else { $env:TEMP }
+          $stageRoot = Join-Path $tempBase ("repx-release-" + [guid]::NewGuid().ToString('N'))
+          $zipPath = Join-Path $stageRoot 'RepX-CI-Studio-win.zip'
+          $extractDir = Join-Path $stageRoot 'extracted'
+          New-Item -ItemType Directory -Path $extractDir -Force | Out-Null
+          try {
+            node tools/stage-release.mjs "--zip=$zipPath"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            Expand-Archive -Path $zipPath -DestinationPath $extractDir -Force
+            node tools/verify-release.mjs "--dir=$extractDir"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } finally {
+            if (Test-Path $stageRoot) { Remove-Item -Recurse -Force $stageRoot }
+          }

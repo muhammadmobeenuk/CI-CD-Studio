@@ -833,7 +833,7 @@ export function createValidationEngine(store, {
   const activeTaskLocks = new Set();
 
   async function defaultProbeVm() {
-    const { target, keyPath, knownHostsPath } = resolveVmTarget();
+    const { target, keyPath, knownHostsPath, hostKeyAlias, kexAlgorithms } = resolveVmTarget();
     if (!existsSync(keyPath)) {
       return { available: false, target, reason: `VM SSH key not found at ${keyPath}` };
     }
@@ -841,6 +841,8 @@ export function createValidationEngine(store, {
       const cmd = 'hostname; systemctl is-active actions.runner.muhammadmobeenuk-RepX-AI.repx-ci-vm.service || true';
       const { stdout } = await exec('ssh', [
         '-i', keyPath,
+        '-o', `KexAlgorithms=${kexAlgorithms || 'curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256'}`,
+        ...(hostKeyAlias ? ['-o', `HostKeyAlias=${hostKeyAlias}`] : []),
         '-o', `UserKnownHostsFile=${knownHostsPath}`,
         '-o', 'StrictHostKeyChecking=yes',
         '-o', 'BatchMode=yes',
@@ -877,10 +879,12 @@ export function createValidationEngine(store, {
   const vmProber = probeVm || defaultProbeVm;
 
   async function sshExec(args, { input = null, timeoutMs = 60000 } = {}) {
-    const { target, keyPath, knownHostsPath } = resolveVmTarget();
+    const { target, keyPath, knownHostsPath, hostKeyAlias, kexAlgorithms } = resolveVmTarget();
     return new Promise((resolve, reject) => {
       const child = spawn('ssh', [
         '-i', keyPath,
+        '-o', `KexAlgorithms=${kexAlgorithms || 'curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256'}`,
+        ...(hostKeyAlias ? ['-o', `HostKeyAlias=${hostKeyAlias}`] : []),
         '-o', `UserKnownHostsFile=${knownHostsPath}`,
         '-o', 'StrictHostKeyChecking=yes',
         '-o', 'BatchMode=yes',

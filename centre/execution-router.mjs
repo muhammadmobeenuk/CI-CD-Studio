@@ -29,10 +29,15 @@ export function evaluateExecutionRoute({
   const dailyRem = Number(budgetSummary?.estimatedRemainingDaily ?? 0);
   const totalRem = Number(budgetSummary?.estimatedRemainingAllowance ?? 0);
   const hasBudget = dailyRem > 0 && totalRem > 0;
-  const colabEligible = isRepx && colabConnected && shapes.length > 0 && hasBudget;
+  const hasRecoveryIssue = budgetSummary?.lifecycleState === 'RECOVERY_REQUIRED'
+    || (Array.isArray(budgetSummary?.failedCleanups) && budgetSummary.failedCleanups.length > 0)
+    || (Array.isArray(budgetSummary?.activeRuntimes) && budgetSummary.activeRuntimes.length > 0);
+  const colabEligible = isRepx && colabConnected && shapes.length > 0 && hasBudget && !hasRecoveryIssue;
   const colabReason = !isRepx
     ? 'Colab execution profile is only defined for muhammadmobeenuk/RepX-AI'
-    : !colabConnected
+    : hasRecoveryIssue
+      ? 'Colab runtime cleanup/recovery required before new allocation'
+      : !colabConnected
       ? (colabStatus?.reason || 'Google Colab credentials not verified')
       : !shapes.length
         ? 'No eligible Colab CPU shapes exposed for this account'

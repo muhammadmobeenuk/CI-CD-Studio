@@ -339,6 +339,27 @@ function renderOverview(data){
  by('ovAllocText').textContent=uTotal>0?uAlloc.toFixed(3)+' / '+uTotal+' units remaining '+Math.max(0,uTotal-uAlloc).toFixed(3):'Not configured';
  by('ovAllocBar').max=uTotal>0?uTotal:1;
  by('ovAllocBar').value=uTotal>0?Math.min(uTotal,Math.max(0,uAlloc)):0;
+
+ const bLife=by('ovBudgetLifecycle');
+ if(bLife){
+  const confirmed=budget.providerBillingAvailable&&budget.confirmedProviderConsumption?JSON.stringify(budget.confirmedProviderConsumption):'Unavailable from provider';
+  const unconf=budget.unconfirmedSettlement||{totalUnits:0,count:0};
+  const ent=budget.providerEntitlement;
+  const entText=ent?`${ent.tier||'Unknown tier'} (${(ent.shapes||[]).join(', ')||'no shapes'})`:'Not checked';
+  const parts=[
+   `Confirmed provider consumption: ${confirmed}`,
+   `Active reservation: ${budget.activeReservation?Number(budget.activeReservation.estimatedUnits||0).toFixed(3)+' units':'None'}`,
+   `Unconfirmed settlement: ${unconf.count>0?unconf.count+' ('+Number(unconf.totalUnits||0).toFixed(3)+' units)':'None'}`,
+   `Provider entitlement: ${entText}`
+  ];
+  bLife.textContent=parts.join(' · ');
+  if(budget.lifecycleState==='RECOVERY_REQUIRED'){
+   bLife.textContent='RECOVERY_REQUIRED / TERMINATION_UNCONFIRMED — '+bLife.textContent;
+   bLife.style.color='var(--red, #ff8b8b)';
+  }else{
+   bLife.style.color='';
+  }
+ }
 }
 
 function updateLiveTimer(){
@@ -1569,7 +1590,7 @@ if(hasBrowserDom){
  setInterval(()=>{
   if(!document.hidden&&(resolveRoute()==='live'||state.live?.active))loadLive();
  },2000);
- setInterval(updateLiveTimer,1000);
+ setInterval(()=>{if(!document.hidden&&state.live?.active)updateLiveTimer();},1000);
 }
 
 const identity=get('/api/package').then(data=>{
