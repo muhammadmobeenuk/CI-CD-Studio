@@ -1,18 +1,33 @@
-# RepX Studio 21.0.0-preview.1
+# RepX Studio 21.0.0-preview.2
 
-This is an engineering preview based on the full V19.6.0-preview.1 package. Keep your accepted release until the Windows and live gates pass. See FINAL-VALIDATION.md and docs/ROADMAP.csv. Earlier version guides describe their own releases only.
+This Windows candidate upgrades the exact 21.0.0-preview.1 checkout. Keep the accepted Preview 1 ZIP, private profile backups and the printed rollback path. Use a normal non-administrator PowerShell session. The new wizard does not run a cloud job, change Windows policies or remove download markers.
 
-## Inspect before installation
+## Recommended path for your Windows installation
 
-Extract this entire ZIP to a new directory outside your checkout. Do not paste it over an active installation. Use Node 24+ and Git in a normal, non-elevated PowerShell window. Run these commands from the new folder.
+1. Extract this ZIP to a new folder such as D:\WorkStation\Studio-P2-Installer. Keep it separate from D:\WorkStation\CI-CD-Studio. Run all setup commands from the extracted installer, never from the destination.
+2. Have Node 24+, Git, Python 3 with the Playwright module visible to isolated Python, and Microsoft Edge installed. No dependencies are downloaded automatically. Finish active jobs and temporarily pause any independent scheduled launchers. Leave an idle managed Preview 1 supervisor running if desired.
+3. Open Setup-V21.cmd and choose upgrade, then enter the checkout path. Alternatively use the following commands one at a time.
 
 ~~~powershell
+Set-Location 'D:\WorkStation\Studio-P2-Installer'
 node tools/verify-release.mjs
-node tools/build-frontend.mjs --check
-node --test --test-concurrency=1 tests/*.test.mjs
+node tools/setup.mjs inspect 'D:\WorkStation\CI-CD-Studio'
+node tools/setup.mjs upgrade 'D:\WorkStation\CI-CD-Studio'
 ~~~
 
-The expected count is 426. Investigate failures or platform skips before treating Windows as accepted. The manifest checks local integrity. No publisher signature accompanies this preview.
+Review the inspected profiles. Type UPGRADE only when the target and affected supervisors are correct. The wizard stops matching idle supervisors through their own verified launcher, snapshots the application files, installs Preview 2 and runs checks. It offers START for the primary profile only after acceptance. Secondary profiles stay stopped. A failed acceptance attempts verified application rollback and leaves the supervisor stopped. Preserve any backup and transaction records if a rollback is blocked.
+
+If the package has Windows download markers, policy restrictions, a parsing issue, a foreign port or an uncertain owner, stop and review the message. Obtain a trusted distribution permitted by your Windows policy. The wizard never bypasses those protections. Script inspection checks the shipped manifest inventory only. Package hashes do not authenticate the publisher.
+
+## Other supported actions
+
+- For a fresh Windows folder choose install and specify a nonexistent directory under an existing parent. A failed fresh acceptance leaves that new folder for inspection. It does not overwrite another installation.
+- To run acceptance alone, open the installed folder and run node tools/setup.mjs accept. It checks integrity, frontend, Windows script readiness, 443 tests and a real browser pass. The Windows gate requires zero skipped tests. This does not certify Colab or your live account.
+- Open http://127.0.0.1:8795/centre#v24 for the last setup record and supervisor status, #v17 for incidents and #v28 for diagnostics. Use Refresh after changes. The wizard shows progress in the terminal while Studio is stopped.
+- For rollback from the extracted preview run node tools/setup.mjs rollback 'D:\WorkStation\CI-CD-Studio'. An interrupted transaction is detected automatically. For a completed upgrade supply the printed backup directory when prompted. Type RESTORE to confirm. The restored build remains stopped. Verify it before restarting with node local/lifecycle.mjs start primary --open in the restored checkout.
+- Preview 1 source archives, audit data, runtime history and private credentials are outside the application snapshot. Back them up separately. No automatic restore of external data is attempted.
+
+Read FINAL-VALIDATION.md for tested scope. docs/OPERATIONS.md describes the existing local workflows. Older guides apply to their respective versions only.
 
 ## Try the preview without touching existing profile data
 
@@ -26,32 +41,3 @@ node local/server.mjs --port=8895 --open
 
 Open http://127.0.0.1:8895/centre for Command centre. The regular supervised dashboard uses http://127.0.0.1:8795/centre. Ctrl K opens the view finder. No cloud allocation is needed. Onboarding and docs/OPERATIONS.md explain registration and local runs.
 
-## Controlled checkout upgrade
-
-Only use this route from an exact, verified, accepted V19.6.0-preview.1 baseline. V19.3 and V19.5 are not direct targets. Back up private data separately, including the automation directory and the legacy SQLite home. Stop all Studio profiles, disable outside launchers during the upgrade, and confirm no active jobs, pending recovery or cloud resources. Leave modified repositories intact if verification refuses them.
-
-From a fresh PowerShell window with the normal profile environment, in the independently extracted preview directory, run the following.
-
-~~~powershell
-$target = 'D:\WorkStation\CI-CD-Studio'
-node tools/checkout-upgrade.mjs apply $target
-if ($LASTEXITCODE) { throw 'Stop and review upgrade diagnostics' }
-~~~
-
-Save the printed backup location. Run the three inspection commands from the upgraded checkout and check the profile status before starting. Use START.cmd or run the supported supervisor directly.
-
-~~~powershell
-node local/lifecycle.mjs start primary --open
-~~~
-
-For optional shortcuts inspect windows/Connect-Centre.ps1 with -WhatIf before running it. The script adds a separate named shortcut for Desktop and Start Menu. Logon startup requires -Logon. The legacy shortcuts may still run an older folder or the unsupervised server. Do not run both simultaneously.
-
-## Rollback
-
-Stop the new supervisor with node local/lifecycle.mjs stop primary and stop any other profiles first. From the separately extracted preview directory use the actual backup path saved during upgrade.
-
-~~~powershell
-node tools/checkout-upgrade.mjs rollback $target 'D:\WorkStation\Studio-upgrade-backup-REPLACE-WITH-ID'
-~~~
-
-For an interrupted transaction, inspect with node tools/checkout-upgrade.mjs status $target and use rollback $target without a backup argument only when that matching transaction exists. The application rollback preserves local state and does not reverse a provider action. Remove preview shortcuts separately. Keep the backup until the restored installation passes its own verification.

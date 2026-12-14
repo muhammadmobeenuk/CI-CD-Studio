@@ -5,7 +5,7 @@ const esc=x=>String(x??'—').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const icon=i=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="'+icons[i%icons.length]+'"/></svg>';
 const link=(t,i)=>'<a href="#v'+(i+1)+'">'+icon(i)+esc(t)+'</a>';
 $('nav').innerHTML=titles.map((t,i)=>(groups[i+1]?'<small>'+groups[i+1]+'</small>':'')+link(t,i)).join('');
-let data,page=0,q='',exportsData=[],loading=false;
+let showIssues=false,data,page=0,q='',exportsData=[],loading=false;
 const panel=(title,content)=>'<article><h2>'+esc(title)+'</h2>'+content+'</article>';
 const text=s=>'<p>'+esc(s)+'</p>';
 const route=(name,tab)=>'<a class="cta" href="/#'+tab+'">'+esc(name)+' ↗</a>';
@@ -23,12 +23,30 @@ function chart(title,values,colour='#40dfc5'){
  const max=Math.max(.01,...a),w=720/a.length;
  return panel(title,'<svg class="chart" role="img" aria-label="'+esc(title+' • '+a.join(', '))+'" viewBox="0 0 720 150" preserveAspectRatio="none">'+[15,75,135].map(y=>'<path d="M0 '+y+'H720" stroke="#334259" stroke-dasharray="5 5"/>').join('')+a.map((v,i)=>'<rect x="'+(w*i+2)+'" y="'+(140-130*v/max)+'" rx="3" width="'+Math.min(55,w-4)+'" height="'+Math.max(1,130*v/max)+'" fill="'+colour+'"><title>'+esc(v)+'</title></rect>').join('')+'</svg>'+text(a.length+' measured • oldest first • peak '+Math.max(...a)));
 }
+function supervisorPanel(d){
+ const s=d.supervisor;
+ if(!s)return panel('Supervisor',text('No managed profile observed on this port. Use the primary supervisor to check ownership.'));
+ const good=s.managed&&s.supervisor==='RUNNING'&&s.heartbeatSeconds<=10;
+ return panel('Supervisor · '+s.profile,'<div class="row"><strong class="'+(good?'good':'warn')+'">'+esc(s.supervisor)+'</strong><span>'+esc(s.server)+' · port '+esc(s.port)+'</span></div>'+
+ text('Heartbeat '+fmt(s.heartbeatSeconds)+' • restarts '+(s.restarts??'unknown')+' • '+(s.safeToStop===true?'No work lock observed':'Check jobs before stopping'))+
+ '<div class="actions"><button id="recheck">Check again</button><a href="#v28">Diagnostics</a><a href="#v17">Incidents</a></div>');
+}
+function installationPanel(d){
+ const p=d.installation;
+ if(!p)return panel('Upgrade history',text('No setup record for this profile. Run Setup-V21.cmd in a separately extracted package to inspect or upgrade.'));
+ const list=['Inspect','Prepare','Migrate','Validate','Ready'];
+ const idx=list.indexOf(p.step);
+ return panel('Installation · '+p.step,text((p.at?when(p.at):'Time unknown')+' • '+(p.matching?'Current package':'Other or unknown build'))+
+ '<ol class="rail">'+list.map((name,i)=>'<li class="'+(idx===i?'current':idx>i?'done':'')+'">'+(idx>i?'✓ ':i+1+' ')+name+'</li>').join('')+'</ol>'+
+ (idx<0?text('Review setup output and preserve the backup. No automatic retry.'):'')+
+ (p.checks||[]).map(c=>'<div class="row step"><span>'+esc(c.name)+'</span><b class="'+(c.ok?'good':'bad')+'">'+(c.ok?'Pass':'Review')+'</b></div>').join(''));
+}
 function render(){
  const n=Number(location.hash.slice(2))||1;
  if(!Number.isInteger(n)||!titles[n-1]){location.hash='v1';return}
  document.querySelectorAll('nav a').forEach((a,i)=>{if(i+1===n)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
- $('group').textContent=groups[Object.keys(groups).filter(x=>x<=n).at(-1)];
- $('title').textContent=titles[n-1];
+ $('group').textContent=groups[Object.keys(groups).filter(x=>x<=n).slice(-1)[0]];
+ $('title').textContent=titles[n-1];document.title=titles[n-1]+' | RepX Studio';
  if(!data)return;
  exportsData=[];
  const d=data,days=$('period').value,m=d.periods[days],r=d.rows.filter(x=>x.at<=d.now&&x.at>=d.now-days*86400000),b=d.budget;
@@ -42,7 +60,7 @@ function render(){
  const commands='node tools/centre.mjs ';
  let html='';
  switch(n){
- case 1:html=summary()+panel('Execution status',text(d.decision.state+' • '+d.leases.length+' local leases • '+issues.length+' checks to review')+'<div class="actions">'+route('Open pipeline','live')+'<a href="#v18">Recovery</a><a href="#v29">Connect a project</a></div>')+chart('Recent duration · seconds',r.map(x=>x.seconds))+runs();break;
+ case 1:html=summary()+supervisorPanel(d)+panel('Execution status',text(d.decision.state+' • '+d.leases.length+' local leases • '+issues.length+' checks to review')+'<div class="actions">'+route('Open pipeline','live')+'<a href="#v18">Recovery</a><a href="#v29">Connect a project</a></div>')+chart('Recent duration · seconds',r.map(x=>x.seconds))+runs();break;
  case 2:html=table('Latest recorded pipeline',['Gate','Outcome','Seconds'],(r[0]?.stages||[]).map(g=>[g.id,g.state,g.seconds]))+route('Execution controls','live');break;
  case 3:html=panel('Supervisor',text(d.decision.state)+'<div class="actions">'+route('Live progress and cancellation','live')+'</div>')+table('Checkpoints',['Stage','State','Time'],d.events?.filter(x=>x.stage).map(x=>[x.stage,x.state,x.at])||[]);break;
  case 4:html=command('Manual Antigravity handoff','Only a matching local result can generate a brief. Review before sending.',commands+'handoff <project> <run-id> [task-id]')+tasks()+table('Run identifiers',['Project','ID','SHA'],r.filter(x=>x.route==='LOCAL').map(x=>[x.project,x.id,x.sha]));break;
@@ -52,10 +70,10 @@ function render(){
  case 8:case 9:html=command(n===8?'Inspect exact revision':'Review mandatory gates and worker target','Show worktree count, upstream divergence, changed files, lock digest and ordered gates.',commands+'plan <project>')+route('Repository settings','repo');break;
  case 10:html='<input id="query" placeholder="Find stage or project" aria-label="Filter stages" value="'+esc(q)+'">'+table('Gate results',['Project','Stage','Outcome','Duration'],gates.filter(g=>(g.project+' '+g.id).toLowerCase().includes(q.toLowerCase())).slice(0,100).map(g=>[g.project,g.id,g.state,fmt(g.seconds)]))+route('Test detail','tests');break;
  case 11:case 12:html=chart(n===11?'Coverage · measured lines %':'Build output · bytes',r.map(x=>n===11?x.coverage:x.buildBytes))+table('Recorded measurements',['Project','Run','Value'],r.filter(x=>Number.isFinite(n===11?x.coverage:x.buildBytes)).map(x=>[x.project,x.id,n===11?x.coverage:x.buildBytes]));break;
- case 13:html=cards([['Free RAM',d.resources.freeGiB+' GiB'],['Memory used',d.resources.memory+'%'],['CPU threads',d.resources.cores],['Worker target',d.resources.workers]])+chart('Memory at local start · %',r.map(x=>x.memory))+chart('Load per core at start · %',r.map(x=>x.load),'#76aaff');break;
+ case 13:html=supervisorPanel(d)+cards([['Free RAM',d.resources.freeGiB+' GiB'],['Memory used',d.resources.memory+'%'],['CPU threads',d.resources.cores],['Worker target',d.resources.workers]])+chart('Memory at local start · %',r.map(x=>x.memory))+chart('Load per core at start · %',r.map(x=>x.load),'#76aaff');break;
  case 14:html=panel('Selected profile',text(d.profile+' • '+(b.configured?'Automation enabled':'Automation disabled')+' • live authentication requires doctor --live')+route('Account controls','accounts'));break;
  case 15:html=cards([['Spent today',b.spent],['Remaining units',b.remaining],['Held',b.held??'—'],['Full runs · estimate',d.forecast??'—']])+text('Local UTC estimates. Forecast uses median successful full cloud usage. Provider balance may differ.')+chart('Estimated compute units',r.map(x=>x.units),'#80adff');break;
- case 17:html=checkTable(issues)+runs(failed);break;
+ case 17:html=panel('Incident review',text(issues.length+' checks need attention. Open recovery for job ownership and reservation details.')+'<div class="actions"><a href="#v18">Review recovery</a><a href="#v24">Upgrade record</a></div>')+checkTable(issues)+runs(failed);break;
  case 27:html=checkTable(issues)+table('Recently recorded events',['Time','Kind'],d.audit.slice(0,8).map(x=>[when(x.at),x.kind]));break;
  case 18:html=command(d.decision.state,'Replay disabled. Corroborated checkpoints '+(d.decision.completed.join(', ')||'none')+'. Journal the decision before recovery.',commands+'review')+command('Reservation preview','For an already cancelled job with an unresolved CPU reservation and confirmed shutdown. This prints a projection only.',commands+'settlement')+checkTable(d.checks)+route('Recovery controls','accounts');break;
  case 19:html=command('Prepare a local draft','Use the latest clean local run. No remote delivery.',commands+'draft <project> <run-id>')+panel('Delivery requires independent approval',text('Check exact revision, complete gates, artifact identity and authorization before delivery.')+route('Release checklist','release'))+runs();break;
@@ -63,10 +81,10 @@ function render(){
  case 21:html=summary()+cards([['Median',fmt(m.median)],['Duration samples',m.durationSamples],['Mean recovery',fmt(m.meanRecoverySeconds)]])+chart('Duration · seconds',r.map(x=>x.seconds))+table('Environment comparison',['Environment','Runs','Passed','Failed'],['LOCAL','CLOUD'].map(k=>[k,r.filter(x=>x.route===k).length,r.filter(x=>x.route===k&&x.state==='PASS').length,failed.filter(x=>x.route===k).length]));break;
  case 22:html=command('Check local audit chain','Check SQLite integrity and the ordered event hashes. Verify the publisher separately with a trusted public key.',commands+'audit')+checkTable(d.checks);break;
  case 23:html=command('Create a verified snapshot','Covers the command centre database only. Store the printed hash separately.',commands+'backup')+table('Snapshots',['Backup file'],d.backups.map(x=>[x]));break;
- case 24:html=command('Installed '+d.version,'Use a separately extracted package for a controlled upgrade. Read START-HERE.md before applying.', 'node tools/upgrade-preflight.mjs');break;
+ case 24:html=installationPanel(d)+supervisorPanel(d)+command('Installed '+d.version,'Use a separately extracted package for a controlled upgrade. Read START-HERE.md before applying.', 'node tools/upgrade-preflight.mjs');break;
  case 25:html=table('Audit trail',['Time','Event','Digest'],d.audit.map(x=>[when(x.at),x.kind,x.digest]));break;
  case 26:html=panel('Profile preferences',text('This view uses the active local profile. Change execution settings in Studio.')+route('Manage settings','settings'));break;
- case 28:html=checkTable(d.checks)+command('Offline diagnostics','For local configuration and release checks.','node autopilot/cli.mjs doctor');break;
+ case 28:html=supervisorPanel(d)+panel('Filter checks','<button id="issues">'+(showIssues?'Show all checks':'Show issues only')+'</button>')+checkTable(showIssues?issues:d.checks)+command('Offline diagnostics','For local configuration and release checks.','node autopilot/cli.mjs doctor');break;
  case 29:html=command('1 · Register a trusted checkout','Review the repository first. Registration reads local Git metadata.',commands+'register repx "D:\\WorkStation\\RepX-AI"')+command('2 · Review gates','Copy the full SHA from this plan.',commands+'plan repx')+command('3 · Run locally','Executes trusted project code with your user permissions. Review scripts before starting.',commands+'run repx <sha> --trust-local');break;
  case 30:html=panel('Keyboard shortcuts',text('Ctrl K to search. Escape closes the palette. Tab navigates controls.')+'<button id="open">Find a view</button>');break;
  }
@@ -79,24 +97,26 @@ document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLower
 $('view').oninput=e=>{if(e.target.id==='query'){q=e.target.value;render();$('query').focus()}};
 $('view').onclick=async e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.id==='recheck'){b.disabled=true;await refresh();return}
+ if(b.id==='issues'){showIssues=!showIssues;render();$('issues').focus();return}
  if(b.id==='open')search();
  if(b.id==='prev'||b.id==='next'){page+=b.id==='prev'?-1:1;render()}
  if(b.classList.contains('copy')){try{await navigator.clipboard.writeText(b.previousElementSibling.textContent);b.textContent='Copied'}catch{b.textContent='Select text above'}}
  if('export'in b.dataset||'json'in b.dataset){
  const json='json'in b.dataset,rows=exportsData[b.dataset.json??b.dataset.export];
- const payload=json?JSON.stringify(rows):rows.map(row=>row.map(v=>'"'+String(v??'').replace(/^([\s=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n');
+ const payload=json?JSON.stringify(rows):rows.map(row=>row.map(v=>'"'+String(v??'').replace(/^([\s=+@-])/,"'$1").replace(/"/g,'""')+'"').join(',')).join('\r\n');
  const a=document.createElement('a');a.download='repx-report.'+(json?'json':'csv');a.href=URL.createObjectURL(new Blob([payload]));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)
  }
 };
 async function refresh(){
  if(loading)return;loading=true;$('refresh').disabled=true;
  try{
- const res=await fetch('/api/centre',{headers:{'X-RepX-Monitor':'1'},signal:AbortSignal.timeout(15000)});
+ const res=await fetch('/api/centre',{headers:{'X-RepX-Monitor':'1'},signal:AbortSignal.timeout?.(15000)});
  if(!res.ok)throw Error();
  data=await res.json();$('version').textContent='V'+data.version+' · '+data.profile;page=0;render()
  }catch{data=null;$('view').replaceChildren();$('status').textContent='Unable to read local state. Run node autopilot/cli.mjs doctor and refresh.'}
  finally{loading=false;$('refresh').disabled=false}
 }
 $('period').onchange=()=>{page=0;render()};$('refresh').onclick=refresh;
-window.onhashchange=()=>{page=0;render();$('content').focus();window.scrollTo(0,0)};
+window.onhashchange=()=>{page=0;render();$('content').focus();window.scrollTo(0,0);document.querySelector?.('nav a[aria-current]')?.scrollIntoView({block:'nearest',inline:'nearest'})};
 render();refresh();

@@ -1,3 +1,8 @@
+# V21.0.0-preview.2
+
+- Adds Setup-V21.cmd, Windows script inventory, prerequisites, managed supervisor transition, controlled rollback after failed acceptance, and integrated status panels.
+- Corrects local JSON error classification, keyboard access, responsive navigation and browser compatibility. See FINAL-VALIDATION.md for open acceptance gates.
+
 # V21.0.0-preview.1
 
 - Added local command centre, project registration, revision-bound gate runs, dependency batches, manual repair control, evidence drafts, source cache, audit and isolated restore drills.

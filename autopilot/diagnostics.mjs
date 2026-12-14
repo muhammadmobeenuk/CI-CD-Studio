@@ -324,6 +324,9 @@ export function classifyError(err, context = {}) {
   }
   if (err instanceof StudioError) return err;
 
+  if(err instanceof SyntaxError&&context.phase!=='auth'&&/json|unexpected token/i.test(err.message)){
+    return new StudioError(ERROR_CODES.STATE_CORRUPT,'Invalid JSON outside credential validation. Preserve the original file and inspect local state.',{cause:err});
+  }
   const rawMsg = typeof err === 'string' ? err : err?.message || String(err || 'Unknown error');
   const msg = redactSensitive(rawMsg, 1500);
   const lower = msg.toLowerCase();
@@ -380,7 +383,7 @@ export function classifyError(err, context = {}) {
     return new StudioError(ERROR_CODES.WRONG_CREDENTIAL_EXTENSION, msg, { safeDetail: msg, cause: err });
   }
 
-  if (/\b(desktop oauth|invalid oauth|"installed" object|not valid json|credential file must be a non-empty)\b/i.test(lower)) {
+  if (/\b(desktop oauth|invalid oauth|"installed" object|credential file must be a non-empty)\b/i.test(lower)) {
     return new StudioError(ERROR_CODES.INVALID_OAUTH_JSON, msg, { safeDetail: msg, cause: err });
   }
 

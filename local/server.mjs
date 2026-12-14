@@ -1,3 +1,4 @@
+import {readProgress} from '../tools/installation.mjs';
 import {reader} from '../centre/snapshot.mjs';
 import {accounts} from '../autopilot/health.mjs';
 import {lifecycleStatus} from './lifecycle.mjs';
@@ -21,7 +22,7 @@ const appRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export function identity() {
   return {
     version: RELEASE_VERSION,
-    expectedTests: 426,
+    expectedTests: 443,
     profile: process.env.REPX_STUDIO_PROFILE || 'primary',
     instance: process.env.REPX_DASHBOARD_INSTANCE || null,
     digest: createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json', import.meta.url))).digest('hex'),
@@ -131,7 +132,12 @@ export function localServer({ queue = snapshot, load = sample, apiDeps = {} } = 
     }
 
     if(req.method==='GET'&&pathname==='/api/centre'){
-      try{return send(200,{...await centreSnapshot(),version:pkg.version,profile:pkg.profile})}
+      try{
+        const supervisor=boundPort===profileLayout(pkg.profile).port?await lifecycleStatus({...profileLayout(pkg.profile),home:automationHome}):null;
+        let installation=null;
+        try{installation=readProgress(automationHome)}catch{installation={step:'Unreadable',checks:[]}}
+        return send(200,{...await centreSnapshot(),version:pkg.version,profile:pkg.profile,supervisor,installation});
+      }
       catch{return send(503,{error:'Inspect local state and run the offline doctor.'})}
     }
     if (req.method === 'GET' && pathname === '/api/automation') {
