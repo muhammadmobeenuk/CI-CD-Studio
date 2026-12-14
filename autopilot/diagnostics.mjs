@@ -18,6 +18,10 @@ export const VERDICTS = Object.freeze({
 });
 
 export const ERROR_CODES = Object.freeze({
+  STATE_CORRUPT: 'STATE_CORRUPT',
+  RECOVERY_REQUIRED: 'RECOVERY_REQUIRED',
+  VERSION_MISMATCH: 'VERSION_MISMATCH',
+  CANCELLATION_PENDING: 'CANCELLATION_PENDING',
   MISSING_CREDENTIALS: 'MISSING_CREDENTIALS',
   WRONG_CREDENTIAL_EXTENSION: 'WRONG_CREDENTIAL_EXTENSION',
   INVALID_OAUTH_JSON: 'INVALID_OAUTH_JSON',
@@ -41,6 +45,10 @@ export const ERROR_CODES = Object.freeze({
 });
 
 const ERROR_META = {
+  [ERROR_CODES.STATE_CORRUPT]: {category:'storage',verdict:VERDICTS.BLOCKED,remediation:'Preserve the original state file. Inspect the local reliability report before repairing.'},
+  [ERROR_CODES.RECOVERY_REQUIRED]: {category:'recovery',verdict:VERDICTS.BLOCKED,remediation:'Run the local recovery inspection. Do not start another reservation until state is reconciled.'},
+  [ERROR_CODES.VERSION_MISMATCH]: {category:'installation',verdict:VERDICTS.BLOCKED,remediation:'Finish active work and close the older Studio normally. Launch the verified folder and recheck its identity.'},
+  [ERROR_CODES.CANCELLATION_PENDING]: {category:'cleanup',verdict:VERDICTS.CLEANUP_REQUIRED,remediation:'Cancellation is not confirmed. Inspect the owner and runtime; do not retry or release the budget yet.'},
   [ERROR_CODES.MISSING_CREDENTIALS]: {
     category: 'auth',
     verdict: VERDICTS.BLOCKED,
@@ -310,6 +318,10 @@ export function validateCredentialFile(filePath, options = {}) {
  * @returns {StudioError}
  */
 export function classifyError(err, context = {}) {
+  // Cleanup uncertainty takes precedence over the original execution failure.
+  if (context.cleanupFailed && err?.code !== ERROR_CODES.CLEANUP_REQUIRED) {
+    return new StudioError(ERROR_CODES.CLEANUP_REQUIRED, 'Remote runtime cleanup is not confirmed.', {runtimeId:context.runtimeId || err?.runtimeId,cause:err});
+  }
   if (err instanceof StudioError) return err;
 
   const rawMsg = typeof err === 'string' ? err : err?.message || String(err || 'Unknown error');
@@ -319,7 +331,7 @@ export function classifyError(err, context = {}) {
   const httpStatus = Number.isInteger(err?.httpStatus) ? err.httpStatus : Number.isInteger(err?.status) ? err.status : undefined;
   const sysCode = String(err?.code || '').toUpperCase();
 
-  if (context.cancelled || sysCode === 'ABORT_ERR' || err?.name === 'AbortError' || /\b(cancel(?:led|ed)?|user_canceled|interrupted)\b/i.test(lower)) {
+  if (context.cancelled || mcpCode === 'CANCELLED' || /\b(cancelled by user|user_canceled|cancellation requested|verification cancelled)\b/i.test(lower)) {
     return new StudioError(ERROR_CODES.CANCELLED, msg || 'Verification cancelled.', { safeDetail: msg, cause: err });
   }
 
@@ -349,7 +361,10 @@ export function classifyError(err, context = {}) {
     });
   }
 
-  if (/\b(stale|checkout moved|head moved|checkout changed|before upload|during verification|commit.*mismatch)\b/i.test(lower)) {
+  if (/\b(stale lock|interrupted job|interrupted run|orphaned lock|recovery required)\b/i.test(lower)) {
+    return new StudioError(ERROR_CODES.RECOVERY_REQUIRED, msg, {cause:err});
+  }
+  if (/\b(checkout moved|head moved|checkout changed|before upload|during verification|commit.*mismatch)\b/i.test(lower)) {
     return new StudioError(ERROR_CODES.STALE_COMMIT, msg, { safeDetail: msg, cause: err });
   }
 
@@ -448,7 +463,7 @@ export function classifyError(err, context = {}) {
   if (
     ['UNAVAILABLE', 'ABORTED', 'FAILED_PRECONDITION', 'INTERNAL'].includes(mcpCode) ||
     (httpStatus !== undefined && httpStatus >= 500) ||
-    ['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE', 'ETIMEDOUT', 'UND_ERR_SOCKET'].includes(sysCode) ||
+    ['ECONNRESET', 'ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE', 'ETIMEDOUT', 'UND_ERR_SOCKET', 'ABORT_ERR'].includes(sysCode) || err?.name === 'AbortError' ||
     /\b(fetch failed|connection lost|unavailable|failed_precondition|aborted|google request refused|mcp request failed)\b/i.test(lower)
   ) {
     return new StudioError(ERROR_CODES.INFRASTRUCTURE_ERROR, msg, {

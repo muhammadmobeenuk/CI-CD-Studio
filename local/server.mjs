@@ -18,7 +18,7 @@ const appRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export function identity() {
   return {
     version: RELEASE_VERSION,
-    expectedTests: 348,
+    expectedTests: 363,
     digest: createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json', import.meta.url))).digest('hex'),
   };
 }

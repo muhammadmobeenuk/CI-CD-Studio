@@ -1,3 +1,6 @@
+import {parseState} from './state-io.mjs';
+import {repairLocal,requireNoRecovery} from './reliability.mjs';
+import {checkServingBuild} from './build-guard.mjs';
 import {RELEASE_VERSION} from '../release-info.mjs';
 import {githubFor} from './planner.mjs';
 import {resourcePlan,evidenceKey,reusable} from './policy.mjs';
@@ -21,6 +24,7 @@ import {
   reserve,
   reserveRun,
   settleReservation,
+  withBudgetLock,
 } from './budget.mjs';
 import { ERROR_CODES, StudioError, VERDICTS, classifyError, redactSensitive } from './diagnostics.mjs';
 import { compareColabReceipt } from '../colab/report.mjs';
@@ -386,7 +390,7 @@ export async function processJob(config, store, services = {}, manual = false, o
       try{
         const cancel=read('cancel.json');
         if(cancel?.jobId===item.id&&!controller.signal.aborted)controller.abort(new Error('Cancellation requested'));
-        save('running/owner.json',{pid:process.pid,id:item.id,at:now(),version:RELEASE_VERSION});
+        save('running/owner.json',{protocol:194,pid:process.pid,id:item.id,at:now(),version:RELEASE_VERSION});
       }catch{/* Missing heartbeat is exposed as unknown. */}
     };
     beat();heartbeat=setInterval(beat,5000);heartbeat.unref();
@@ -396,6 +400,13 @@ export async function processJob(config, store, services = {}, manual = false, o
 
   function progress(phase, runtime, extra = null) {
     if (runtime) item.runtime = runtime;
+    if(extra?.remoteSignal){
+      const signal=extra.remoteSignal;
+      if(['connection','inventory','execution'].includes(signal.kind)&&['OBSERVED','NOT_LISTED'].includes(signal.state)){
+        item.runtimeSignal={kind:signal.kind,state:signal.state,at:now()};write('latest.json',item);
+      }
+      return;
+    }
     if(extra?.pulse){
       const p=extra.pulse;
       const done=p.passed+p.failed+p.other;
@@ -430,7 +441,7 @@ export async function processJob(config, store, services = {}, manual = false, o
     if (controller.signal.aborted) return true;
     if (isDefaultStore(store) && existsSync(join(home, 'cancel.json'))) {
       try {
-        const c = JSON.parse(readFileSync(join(home, 'cancel.json'), 'utf8'));
+        const c = parseState(readFileSync(join(home, 'cancel.json'), 'utf8'),'cancel.json');
         if (!c?.jobId || c.jobId === item.id) return true;
       } catch {
         return true;
@@ -571,7 +582,7 @@ export async function processJob(config, store, services = {}, manual = false, o
         { ...config, maxMinutes, continueOnTestFailure },
         token,
         (phase, runtime, extra) => {
-          if (phase === 'Provisioning') write('pending.json', { runtime, jobId: item.id, at: now() });
+          if (phase.startsWith('Provisioning')) write('pending.json', { runtime, jobId: item.id, at: now() });
           if (phase === 'Released') write('pending.json', null);
           progress(phase, runtime, extra);
         },
@@ -641,6 +652,7 @@ export async function processJob(config, store, services = {}, manual = false, o
       item.delivery = 'report only';
     }
   } catch (e) {
+    if(isDefaultStore(store)){try{if(read('pending.json')?.jobId===item.id)cleanupFailed=true}catch{cleanupFailed=true}}
     const classified = classifyError(e, {
       cancelled: isCancelled(),
       phase: currentPhase,
@@ -658,7 +670,7 @@ export async function processJob(config, store, services = {}, manual = false, o
       item.category='github';
       item.remediation=item.github.hold?'Review the matching GitHub run.':'Check gh auth status or turn off the optional GitHub guard.';
     }
-    item.remediation = classified.remediation;
+    if(item.category!=='github')item.remediation = classified.remediation;
     if (!manual && !item.key && previous?.status === item.status) {
       if (reserved) {
         settleForStore(item.id, { durationSeconds: 0, config, runtimeCreated: Boolean(allocatedRuntimeId) }, store, options.homeDir);
@@ -679,6 +691,7 @@ export async function processJob(config, store, services = {}, manual = false, o
             config,
             runtimeCreated: Boolean(allocatedRuntimeId),
             cancelled: item.state === VERDICTS.CANCELLED,
+            cleanupUnconfirmed: cleanupFailed || (isDefaultStore(store)&&read('pending.json')?.jobId===item.id),
             failed: item.state !== VERDICTS.PASS,
           },
           store,
@@ -727,16 +740,21 @@ export async function start(payload, manual = false, options = {}) {
   if (!manual && !accepts(payload, config)) return null;
   requireOk(config?.enabled, 'Run setup first.', ERROR_CODES.MISSING_CREDENTIALS);
 
+  await verifyRelease();
+  await checkServingBuild();
+  repairLocal();
   const lock = join(home, 'running');
-  try {
-    mkdirSync(home, { recursive: true, mode: 0o700 });
+  withBudgetLock(()=>{
+    // The same local mutex fences safe repairs and run-lock acquisition.
+    if(existsSync(lock))throw new StudioError(ERROR_CODES.CONCURRENT_JOB,'A check is active or interrupted. Inspect Studio before retrying.');
+    requireNoRecovery();
     mkdirSync(lock);
-  } catch {
-    throw new StudioError(ERROR_CODES.CONCURRENT_JOB, 'A check is active or interrupted. Inspect Studio before retrying.');
-  }
-
+    try{save('running/owner.json',{protocol:194,pid:process.pid,id:null,at:now(),version:RELEASE_VERSION});}
+    catch(e){/* Retain the ambiguous lock. */throw e;}
+  });
   const diskStore = createDiskStore();
   try {
+    if(existsSync(join(home,'recovery-pending.json')))throw new StudioError(ERROR_CODES.RECOVERY_REQUIRED,'Interrupted recovery must be completed first.');
     if (manual) {
       rmSync(join(home, 'cancel.json'), { force: true });
       return await processJob(config, diskStore, {}, true, options);
@@ -809,7 +827,8 @@ export function cancelActiveJob(reason = 'Cancelled by user') {
   const current=load('latest.json');
   const id=activeJobId||(current?.state==='RUNNING'?current.id:null);
   if(!active||!id)return {cancelled:false,active,jobId:null};
-  save('cancel.json', { at: now(), reason: cleanReason, pid: process.pid, jobId:id });
+  const request=load('cancel.json');
+  if(request?.jobId!==id)save('cancel.json', { at: now(), reason: cleanReason, pid: process.pid, jobId:id });
   if (activeJobController) {
     activeJobController.abort(new StudioError(ERROR_CODES.CANCELLED, cleanReason));
   }
@@ -839,7 +858,7 @@ export function listJobHistory(limit = 50) {
     const m = /^job-([a-f0-9-]{36})\.json$/.exec(name);
     if (!m) continue;
     try {
-      const data = JSON.parse(readFileSync(join(home, name), 'utf8'));
+      const data = parseState(readFileSync(join(home, name), 'utf8'),name);
       rows.push({
         id: data.id || m[1],
         started: data.started || null,
@@ -1120,6 +1139,7 @@ export function status() {
     rate: c?.rate,
     connection: load('connection.json'),
     owner:load('running/owner.json'),
+    cancellation:load('cancel.json'),
     active: existsSync(join(home, 'running')),
     pending: load('pending.json'),
     latest: load('latest.json'),

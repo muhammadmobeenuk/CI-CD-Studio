@@ -1,3 +1,6 @@
+import {parseState} from './state-io.mjs';
+import {inspectReliability,repairLocal} from './reliability.mjs';
+import {checkServingBuild} from './build-guard.mjs';
 import {brief} from './policy.mjs';
 import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -145,6 +148,10 @@ async function runDoctor(args) {
     checks.push({ name: 'release_manifest', ok: false, detail: redactSensitive(err?.message, 250) });
   }
 
+  const reliability=inspectReliability();
+  checks.push({name:'local_reliability',ok:reliability.ok&&!reliability.localRepair.available,detail:reliability.checks.filter(x=>['BLOCKED','REPAIRABLE'].includes(x.state)).map(x=>x.name+': '+x.detail).join('; ')||'Local state inspection completed'});
+  try{const build=await checkServingBuild();checks.push({name:'serving_build',ok:true,detail:build.state})}catch(e){checks.push({name:'serving_build',ok:false,detail:e.message})}
+  if(!reliability.ok)return {ok:false,checks,reliability};
   const config = load('config.json');
   checks.push({ name: 'config', ok: Boolean(config?.enabled), detail: config?.enabled ? `Enabled for ${config.repo}` : 'Not connected' });
 
@@ -210,7 +217,7 @@ async function runDoctor(args) {
     }
   }
 
-  return { ok: healthy, checks, ...(liveAccount ? { account: liveAccount } : {}) };
+  return { ok: healthy&&checks.every(c=>c.ok), checks, reliability, ...(liveAccount ? { account: liveAccount } : {}) };
 }
 
 async function handleWorktrees(args) {
@@ -237,7 +244,7 @@ export async function main(argv = process.argv.slice(2)) {
   if (mode === 'hook') {
     let payload;
     try {
-      payload = JSON.parse(readFileSync(0, 'utf8'));
+      payload = parseState(readFileSync(0, 'utf8'),'Hook payload');
     } catch {
       console.log('{"decision":"stop"}');
       return;
@@ -302,6 +309,10 @@ export async function main(argv = process.argv.slice(2)) {
       if (pending?.runtime === idOnly || pending?.runtime === result.name) save('pending.json', null);
       clearFailedCleanup(idOnly);
     }
+  } else if(mode==='reliability'){
+    result=inspectReliability();
+  } else if(mode==='repair-local'){
+    await verifyRelease();await checkServingBuild();result=repairLocal(home,Date.now(),{confirmLegacy:rest.includes('--confirm-legacy-stopped')});
   } else if (mode === 'doctor') {
     result = await runDoctor(rest);
     if (!result.ok) process.exitCode = 1;

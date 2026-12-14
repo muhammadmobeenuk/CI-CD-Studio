@@ -1,3 +1,5 @@
+import {inspectReliability,repairLocal} from '../autopilot/reliability.mjs';
+import {checkServingBuild} from '../autopilot/build-guard.mjs';
 import {health} from '../autopilot/health.mjs';
 import {forecast,githubFor,workload,recommend} from '../autopilot/planner.mjs';
 import {brief,gpuKey} from '../autopilot/policy.mjs';
@@ -48,6 +50,7 @@ export const ALLOWED_AUTOPILOT_POST_PATHS = new Set([
   '/api/autopilot/settings',
   '/api/autopilot/hook',
   '/api/autopilot/reset',
+  '/api/autopilot/repair-local',
 ]);
 
 const FORBIDDEN_KEYS = /^(client_secret|refresh_token|access_token|id_token|proxy_token|connectioninfo|credentials|oauth|x-colab-runtime-proxy-token)$/i;
@@ -497,6 +500,8 @@ function createErrorResponse(err) {
 export function createDashboardApiHandler(deps = {}) {
   const api = {
     status: deps.status || engineStatus,
+    reliability:deps.reliability||inspectReliability,
+    repairLocal:deps.repairLocal||repairLocal,
     start: deps.start || start,
     cancelActiveJob: deps.cancelActiveJob || cancelActiveJob,
     getJobReport: deps.getJobReport || getJobReport,
@@ -732,6 +737,12 @@ export function createDashboardApiHandler(deps = {}) {
     }
 
     try {
+      if(req.method==='GET'&&pathname==='/api/autopilot/reliability'){
+        const report=api.reliability(api.automationHome);
+        try{const rel=await verifyRelease();report.checks.push({name:'Package integrity',state:'OK',detail:`${rel.files} files verified`})}
+        catch{report.ok=false;report.localRepair.available=false;report.checks.push({name:'Package integrity',state:'BLOCKED',detail:'Source manifest differs. Close and update Studio before repair.'})}
+        send(200,sanitizePayload(report));return true;
+      }
       if (req.method === 'GET' && pathname === '/api/autopilot/overview') {
         const st = api.status();
         const hook = safeHookSummary(st.hooks || api.inspectHooks());
@@ -781,7 +792,7 @@ export function createDashboardApiHandler(deps = {}) {
         send(200, sanitizePayload({
           ok: true,
           timestamp: new Date().toISOString(),
-          health:health(st.latest,st.owner,st.active,st.pending,st.budget?.activeReservation),
+          health:health(st.latest,st.owner,st.active,st.pending,st.budget?.activeReservation,Date.now(),st.cancellation),
           efficiency:st.efficiency,accountProfile:st.accountProfile,archiveBytes:st.latest?.archiveBytes,
           automation: {
             enabled: Boolean(st.enabled),
@@ -812,11 +823,11 @@ export function createDashboardApiHandler(deps = {}) {
         const isRunning = Boolean(st.active || st.latest?.state === 'RUNNING');
         send(200, sanitizePayload({
           ok: true,
-          health:health(st.latest,st.owner,st.active,st.pending,st.budget?.activeReservation),
+          health:health(st.latest,st.owner,st.active,st.pending,st.budget?.activeReservation,Date.now(),st.cancellation),
           telemetry:{stage:st.latest?.stageNo,retries:st.latest?.retries,version:st.latest?.ownerVersion,
             pulse:st.latest?.pulse,samples:st.latest?.samples?.slice(-100),updated:st.latest?.updated},
           active: isRunning,
-          cancellable: Boolean(isRunning && !st.latest?.cancelRequested),
+          cancellable: Boolean(isRunning && !st.latest?.cancelRequested && st.cancellation?.jobId!==st.latest?.id),
           pending: st.pending || null,
           job,
         }));
@@ -1022,6 +1033,11 @@ export function createDashboardApiHandler(deps = {}) {
         return true;
       }
 
+      if(pathname==='/api/autopilot/repair-local'){
+        if(body.confirm!==true){send(400,{ok:false,error:'Confirm the local-only repair.'});return true;}
+        await verifyRelease();await checkServingBuild();
+        const result=api.repairLocal(api.automationHome,Date.now(),{confirmLegacy:body.confirmLegacy===true});send(200,sanitizePayload({ok:true,...result}));return true;
+      }
       if (pathname === '/api/autopilot/cancel') {
         const st = api.status();
         if (!st.active && st.latest?.state !== 'RUNNING') {

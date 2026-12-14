@@ -8,7 +8,7 @@ export function profileSpec(name,action,args=[],root=process.env.LOCALAPPDATA||h
  const home=join(root,'RepX-Studio-Automation','profiles',name);
  let cmd;
  if(action==='start'&&!args.length)cmd=['local/server.mjs','--port='+port,'--open'];
- else if(['setup','status','doctor','cleanup','cancel','disconnect'].includes(action)&&!args.length)cmd=['autopilot/cli.mjs',action];
+ else if(['setup','status','doctor','cleanup','cancel','disconnect','reliability','repair-local'].includes(action)&&!args.length)cmd=['autopilot/cli.mjs',action];
  else if(action==='inspect'&&!args.length)cmd=['autopilot/recovery.mjs'];
  else if(action==='recover'&&args.length===2&&args[0]==='--confirm-stopped'&&/^[a-f0-9-]{36}$/.test(args[1]))cmd=['autopilot/recovery.mjs',...args];
  else if(action==='report'&&args.length===1&&/^[a-f0-9-]{36}$/.test(args[0]))cmd=['autopilot/cli.mjs','report',args[0]];

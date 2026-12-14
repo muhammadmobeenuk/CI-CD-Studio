@@ -1,3 +1,6 @@
+import {readState,writeState,ownerAlive} from './state-io.mjs';
+import {DatabaseSync} from 'node:sqlite';
+import {lstatSync,readdirSync} from 'node:fs';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
@@ -125,17 +128,20 @@ function ledgerPath(homeDir = defaultAutomationHome()) {
 export function readLedgerFile(homeDir = defaultAutomationHome()) {
   const file = ledgerPath(homeDir);
   if (!existsSync(file)) return null;
-  try {
-    return JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    throw new StudioError(ERROR_CODES.INSUFFICIENT_BUDGET, 'Budget ledger file is corrupted and must be inspected before reserving units.');
-  }
+  const raw=readState(file);
+  if(!raw||typeof raw!=='object'||Array.isArray(raw)||![1,2,undefined].includes(raw.schema)||
+    !Number.isFinite(raw.spent)||raw.spent<0||!Number.isSafeInteger(raw.count)||raw.count<0||
+    (raw.allocated!==undefined&&(!Number.isFinite(raw.allocated)||raw.allocated<0))||
+    (raw.schema===2&&(!Number.isFinite(raw.allocated)||!Array.isArray(raw.activeRuntimes)||!Array.isArray(raw.failedCleanups)||!Array.isArray(raw.entries)||
+      !(raw.activeReservation===null||(raw.activeReservation&&typeof raw.activeReservation==='object'&&!Array.isArray(raw.activeReservation)&&typeof raw.activeReservation.jobId==='string'&&raw.activeReservation.jobId.length>0&&Number.isFinite(raw.activeReservation.preliminaryDelta)&&raw.activeReservation.preliminaryDelta>=0))||
+      raw.activeRuntimes.some(r=>!r||typeof r.jobId!=='string'||typeof r.runtimeId!=='string')||raw.failedCleanups.some(r=>!r||typeof r.jobId!=='string'||typeof r.runtimeId!=='string'))))
+    throw new StudioError(ERROR_CODES.STATE_CORRUPT,'Budget ledger is structurally invalid. Preserve it; no reservation is permitted.');
+  return raw;
 }
 
 export function writeLedgerFile(ledger, homeDir = defaultAutomationHome()) {
   mkdirSync(homeDir, { recursive: true, mode: 0o700 });
   const dest = ledgerPath(homeDir);
-  const temp = `${dest}.${randomUUID()}.tmp`;
   const clean = {
     ...ledger,
     schema: BUDGET_SCHEMA,
@@ -145,23 +151,39 @@ export function writeLedgerFile(ledger, homeDir = defaultAutomationHome()) {
     entries: Array.isArray(ledger.entries) ? ledger.entries.slice(-MAX_BUDGET_ENTRIES) : [],
     failedCleanups: Array.isArray(ledger.failedCleanups) ? ledger.failedCleanups.slice(-50) : [],
   };
-  writeFileSync(temp, JSON.stringify(clean, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
-  renameSync(temp, dest);
+  writeState(dest,clean);
   return clean;
 }
 
 export function withBudgetLock(fn, homeDir = defaultAutomationHome()) {
   mkdirSync(homeDir, { recursive: true, mode: 0o700 });
-  const lockDir = join(homeDir, 'budget.lock');
-  try {
-    mkdirSync(lockDir);
-  } catch {
-    throw new StudioError(ERROR_CODES.CONCURRENT_JOB, 'Concurrent budget update in progress. Retry after active reservation settles.');
-  }
-  try {
+  // SQLite gives cooperating V19.4 processes a crash-released OS mutex. The
+  // legacy directory still fences older builds during ledger updates.
+  const db=new DatabaseSync(join(homeDir,'reliability-lock.sqlite'));
+  let acquired=false,owned=false;
+  const lockDir=join(homeDir,'budget.lock');
+  const nonce=randomUUID();
+  try{
+    db.exec('PRAGMA busy_timeout=1000; BEGIN IMMEDIATE');acquired=true;
+    if(existsSync(lockDir)){
+      const st=lstatSync(lockDir),entries=st.isDirectory()&&!st.isSymbolicLink()?readdirSync(lockDir):[];
+      const owner=entries.length===1&&entries[0]==='owner.json'?readState(join(lockDir,'owner.json')):null;
+      const age=Date.now()-Date.parse(owner?.at);
+      if(owner?.protocol===194&&typeof owner.nonce==='string'&&ownerAlive(owner.pid)===false&&Number.isFinite(age)&&age>=300000){
+        renameSync(lockDir,join(homeDir,'quarantined-budget-lock-'+randomUUID()));
+      }else throw new StudioError(ERROR_CODES.CONCURRENT_JOB,'Budget lock has an active or unconfirmed owner. Inspect recovery diagnostics.');
+    }
+    mkdirSync(lockDir);owned=true;
+    writeState(join(lockDir,'owner.json'),{protocol:194,pid:process.pid,at:new Date().toISOString(),nonce});
     return fn();
-  } finally {
-    rmSync(lockDir, { recursive: true, force: true });
+  }catch(e){
+    if(e?.errcode===5||e?.errcode===6)throw new StudioError(ERROR_CODES.CONCURRENT_JOB,'Concurrent budget update in progress.');
+    throw e;
+  }finally{
+    try{
+      if(owned){const entries=readdirSync(lockDir);const owner=readState(join(lockDir,'owner.json'));
+        if(entries.length===1&&entries[0]==='owner.json'&&owner?.nonce===nonce)rmSync(lockDir,{recursive:true});}
+    }finally{try{if(acquired)db.exec('ROLLBACK')}finally{db.close()}}
   }
 }
 
@@ -343,12 +365,14 @@ export function settleReservation(jobId, details = {}, options = {}) {
     const durationSeconds = Number.isFinite(details.durationSeconds) && details.durationSeconds >= 0 ? details.durationSeconds : 0;
     const runtimeCreated = Boolean(details.runtimeCreated || res.runtimeId);
     const rate = Number.isFinite(config.rate) && config.rate > 0 ? config.rate : ledger.ratePerHour;
-    const actualUnits = runtimeCreated && rate > 0 ? roundUnits(rate * durationSeconds / 3600) : 0;
     const prelim = Number.isFinite(res.preliminaryDelta) ? res.preliminaryDelta : 0;
+    const measured = runtimeCreated && rate > 0 ? roundUnits(rate * durationSeconds / 3600) : 0;
+    const uncertain = ledger.activeRuntimes.some(x=>x.jobId===res.jobId) || ledger.failedCleanups.some(x=>x.jobId===res.jobId) || details.cleanupUnconfirmed===true;
+    const actualUnits = uncertain ? Math.max(prelim,measured) : measured;
 
     if (ledger.day === res.day) {
       ledger.spent = Math.max(0, roundUnits(ledger.spent - prelim + actualUnits));
-      if (!runtimeCreated && ledger.count > 0) ledger.count -= 1;
+      if (!runtimeCreated && !uncertain && ledger.count > 0) ledger.count -= 1;
     } else if (runtimeCreated) {
       ledger.spent = Math.max(0, roundUnits(ledger.spent + actualUnits));
     }
@@ -356,13 +380,13 @@ export function settleReservation(jobId, details = {}, options = {}) {
     ledger.activeReservation = null;
 
     appendEntry(ledger, {
-      type: 'settle',
+      type: uncertain ? 'settle_unconfirmed' : 'settle',
       jobId: res.jobId,
       runtimeId: res.runtimeId || null,
       day,
       estimatedUnits: actualUnits,
       actualDurationSeconds: Math.round(durationSeconds * 100) / 100,
-      note: runtimeCreated
+      note: uncertain ? 'Cleanup unconfirmed; conservative reservation estimate retained.' : runtimeCreated
         ? (details.cancelled ? 'Settled after cancellation (estimated_from_duration)' : 'Settled from runtime duration (estimated_from_duration)')
         : 'Released unused reservation prior to runtime creation',
     });
@@ -419,7 +443,7 @@ export function getBudgetSummary(config = null, options = {}) {
   if (!cfg && !options.store) {
     const cfgPath = join(homeDir, 'config.json');
     if (existsSync(cfgPath)) {
-      try { cfg = JSON.parse(readFileSync(cfgPath, 'utf8')); } catch { cfg = null; }
+      try { cfg = readState(cfgPath); } catch { cfg = null; }
     }
   }
   const raw = options.store ? options.store.read('budget.json') : (existsSync(ledgerPath(homeDir)) ? readLedgerFile(homeDir) : null);

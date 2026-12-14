@@ -1,3 +1,4 @@
+import {readState,writeState,durableWrite} from './state-io.mjs';
 import { gpuKey } from './policy.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
@@ -13,17 +14,11 @@ export const home = process.env.REPX_AUTOMATION_HOME || join(process.env.LOCALAP
 
 export const load = (name, otherwise = null) => {
   const full = safeHomePath(name);
-  if (!existsSync(full)) return otherwise;
-  return JSON.parse(readFileSync(full, 'utf8'));
+  return readState(full,otherwise);
 };
 
 export function save(name, value) {
-  mkdirSync(home, { recursive: true, mode: 0o700 });
-  const dest = safeHomePath(name);
-  mkdirSync(dirname(dest), { recursive: true, mode: 0o700 });
-  const temp = dest + '.' + randomUUID();
-  writeFileSync(temp, JSON.stringify(value, null, 2), { flag: 'wx', mode: 0o600 });
-  renameSync(temp, dest);
+  writeState(safeHomePath(name),value);
 }
 
 export function loadText(relPath, otherwise = null) {
@@ -33,12 +28,7 @@ export function loadText(relPath, otherwise = null) {
 }
 
 export function saveText(relPath, text) {
-  mkdirSync(home, { recursive: true, mode: 0o700 });
-  const dest = safeHomePath(relPath);
-  mkdirSync(dirname(dest), { recursive: true, mode: 0o700 });
-  const temp = dest + '.' + randomUUID();
-  writeFileSync(temp, String(text ?? ''), { flag: 'wx', mode: 0o600 });
-  renameSync(temp, dest);
+  durableWrite(safeHomePath(relPath),String(text ?? ''));
 }
 
 function safeHomePath(relPath) {
@@ -297,15 +287,14 @@ export async function terminateRuntime(runtimeIdOrName, token, send = fetch, opt
   for (let checkIdx = 0; checkIdx < maxChecks; checkIdx++) {
     try {
       const rtRaw = await rpc(send, token, 'list_runtimes', {}, 30000);
-      const list = Array.isArray(rtRaw?.runtimes) ? rtRaw.runtimes : [];
-      const stillExists = list.find(r => r?.name === name && r?.state !== 'DELETING');
+      const list = Array.isArray(rtRaw?.runtimes) ? rtRaw.runtimes : Array.isArray(rtRaw)?rtRaw:null;
+      if(!list||rtRaw.nextPageToken||rtRaw.error||list.some(r=>typeof r?.name!=='string'))throw Error('Runtime inventory incomplete.');
+      const stillExists = list.find(r => r.name === name);
       if (!stillExists) {
         return { deleted: true, verified: true, alreadyAbsent, runtimeId: id, name };
       }
     } catch (err) {
-      if (err?.mcpCode === 'NOT_FOUND') {
-        return { deleted: true, verified: true, alreadyAbsent, runtimeId: id, name };
-      }
+      // NOT_FOUND from the inventory endpoint does not prove this runtime is absent.
       if (checkIdx === maxChecks - 1) {
         throw new StudioError(
           ERROR_CODES.CLEANUP_REQUIRED,
@@ -339,6 +328,7 @@ async function createRuntimeWithPolicy(specs, config, token, progress, send, opt
   let name = 'runtimes/' + id;
   let requestId = randomUUID();
   let fallbackUsed = false;
+  let ambiguousCreate=false;
 
   progress('Provisioning', id);
 
@@ -371,6 +361,7 @@ async function createRuntimeWithPolicy(specs, config, token, progress, send, opt
       }
 
       if ((err?.mcpCode === 'DEADLINE_EXCEEDED' || err?.mcpCode === 'UNAVAILABLE') && attempt < 4) {
+        ambiguousCreate=true;
         // Idempotent retry using the SAME requestId & runtimeId
         await delay(Math.min(10000, backoffBase * attempt), undefined, { signal: options.signal }).catch(() => {});
         continue;
@@ -386,7 +377,7 @@ async function createRuntimeWithPolicy(specs, config, token, progress, send, opt
         activeSpec.shape === 'SHAPE_HIGHMEM' &&
         allowFallback &&
         standard &&
-        !fallbackUsed
+        !fallbackUsed && !ambiguousCreate
       ) {
         fallbackUsed = true;
         activeSpec = standard;

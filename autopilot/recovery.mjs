@@ -1,5 +1,6 @@
+import {JOURNAL,inspectReliability} from './reliability.mjs';
 // Read-only by default. Never kills a process, deletes a runtime or issues a pass.
-import {existsSync,mkdirSync,renameSync,copyFileSync,rmSync} from 'node:fs';
+import {existsSync,mkdirSync,renameSync,copyFileSync,rmSync,lstatSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {randomUUID} from 'node:crypto';
@@ -34,38 +35,68 @@ export function retire(b,id){
  requireState(r?.jobId===id,'Reservation changed.');
  return {...b,activeReservation:null,activeRuntimes:[],entries:[...b.entries,{type:'recovered',jobId:id,runtimeId:r.runtimeId,day:r.day,estimatedUnits:r.preliminaryDelta,note:'Interrupted run. Original estimate retained. Check provider usage.'}].slice(-100)};
 }
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+export function recoveryRecord(j,finished){
+ return {...j,finished,state:'CANCELLED',status:'Interrupted run archived after explicit confirmation. Original budget estimate retained.',phase:'Recovered',delivery:'not pushed',recovered:true};
+}
+// Persist the intent before updating any canonical state. Each step is a compare-and-set:
+// a crash may leave before OR after, never permission to overwrite a third state.
+export function replayRecovery(journal,dir=home,io={load,save}){
+ const {id,before,beforeCancel,budget,record,backup}=journal||{};
+ requireState(journal?.schema===1&&uuid.test(id||'')&&Array.isArray(before)&&before.length===4&&/^recovery-[a-f0-9-]{36}$/.test(backup||''),'Invalid recovery journal. Preserve it.');
+ const [j,b,p,owner]=before;
+ validateOrphan(id,j,b,p,owner);
+ requireState(same(budget,retire(b,id))&&record?.id===id&&Number.isFinite(Date.parse(record.finished))&&same(record,recoveryRecord(j,record.finished)),'Recovery journal does not match original evidence.');
+ const dest=join(dir,backup),lock=join(dir,'running'),archived=join(dest,'running');
+ requireState(existsSync(dest)&&lstatSync(dest).isDirectory()&&!lstatSync(dest).isSymbolicLink(),'Recovery backup absent or invalid.');
+ const steps=[['budget.json',b,budget],['pending.json',p,null],['job-'+id+'.json',null,record],['latest.json',j,record],['cancel.json',beforeCancel,null]];
+ for(const [name,oldValue,newValue] of steps){const current=io.load(name);requireState(same(current,oldValue)||same(current,newValue),'Recovery conflict in '+name+'. Preserve all files.');}
+ requireState(existsSync(lock)!==existsSync(archived),'Run lock missing or replaced during recovery.');
+ const observedOwner=existsSync(lock)?io.load('running/owner.json'):io.load(backup+'/running/owner.json');
+ requireState(same(observedOwner,owner),'Run owner changed during recovery.');
+ for(const [name,oldValue,newValue] of steps){
+  const current=io.load(name);
+  requireState(same(current,oldValue)||same(current,newValue),'Recovery conflict in '+name);
+  if(!same(current,newValue))io.save(name,newValue);
+ }
+ if(existsSync(lock))renameSync(lock,archived);
+ rmSync(join(dir,JOURNAL));
+ return {job:id,state:record.state,backup:dest,originalEstimateRetained:true};
+}
 export async function recover(id,confirmed,remote){
  const read=()=>[load('latest.json'),load('budget.json'),load('pending.json'),load('running/owner.json')];
  const lock=join(home,'running');
  const initial=read(),[j,b,p,owner]=initial;
+ const pendingJournal=load(JOURNAL);
  if(!confirmed)return {job:j?.id,stage:j?.phase,owner:owner?.pid,runtime:j?.runtime,
-  ...health(j,owner,existsSync(lock),p,b?.activeReservation)};
+  ...health(j,owner,existsSync(lock),p,b?.activeReservation),reliability:inspectReliability(),resumeJob:pendingJournal?.id||null};
  await verifyRelease();
- const check=()=>{
+ const checkDashboard=()=>requireState(!existsSync(join(home,'dashboard.pid')),'Close this profile dashboard first. Check stale dashboard PID files manually.');
+ checkDashboard();
+ if(pendingJournal){
+  requireState(pendingJournal.id===id,'Recovery journal belongs to a different job.');
+ }else{
+  validateOrphan(id,...initial);
   requireState(existsSync(lock)&&!existsSync(join(home,'job-'+id+'.json')),'Missing lock or final report exists.');
-  requireState(!existsSync(join(home,'dashboard.pid')),'Close this profile dashboard first. Check stale dashboard PID files manually.');
-  const current=read();
-  requireState(JSON.stringify(current)===JSON.stringify(initial),'Local state changed.');
-  validateOrphan(id,...current);
- };
- validateOrphan(id,...initial);check();
+ }
  requireEmpty(await remote());
  await new Promise(r=>setTimeout(r,1500));
  requireEmpty(await remote());
  return withBudgetLock(()=>{
-  check();
-  const dest=join(home,'recovery-'+randomUUID());
+  checkDashboard();
+  requireState(same(load(JOURNAL),pendingJournal),'Recovery journal changed.');
+  if(pendingJournal)return replayRecovery(pendingJournal);
+  requireState(same(read(),initial)&&existsSync(lock)&&!existsSync(join(home,'job-'+id+'.json')),'Local state changed.');
+  validateOrphan(id,...initial);
+  const backup='recovery-'+randomUUID(),dest=join(home,backup);
   mkdirSync(dest,{mode:0o700});
   for(const name of ['latest.json','pending.json','budget.json','cancel.json']){
    if(existsSync(join(home,name)))copyFileSync(join(home,name),join(dest,name));
   }
-  const finished=new Date().toISOString();
-  const record={...j,finished,state:'CANCELLED',status:'Interrupted run archived after manual confirmation. Original budget estimate retained.',phase:'Recovered',delivery:'not pushed',recovered:true};
-  save('budget.json',retire(b,id));save('pending.json',null);
-  save('job-'+id+'.json',record);save('latest.json',record);
-  rmSync(join(home,'cancel.json'),{force:true});
-  renameSync(lock,join(dest,'running'));
-  return {job:id,state:record.state,backup:dest,originalEstimateRetained:true};
+  const journal={schema:1,id,before:initial,beforeCancel:load('cancel.json'),budget:retire(b,id),record:recoveryRecord(j,new Date().toISOString()),backup};
+  save(JOURNAL,journal);
+  return replayRecovery(journal);
  },home);
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){

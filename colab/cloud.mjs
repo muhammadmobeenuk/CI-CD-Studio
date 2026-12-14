@@ -1502,6 +1502,7 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
 
   const rtInfo = await getRuntimeConnection(send, token, runtimeId, { signal: options.signal, preferRest: options.preferRest, expectedGpu:options.expectedGpu });
   let conn = rtInfo.connectionInfo;
+  onProgress({phase:'Runtime connected',runtimeId,remoteSignal:{kind:'connection',state:'OBSERVED'}});
   const shape = options.shape || rtInfo.runtimeSpec?.shape || 'SHAPE_HIGHMEM';
 
   const ctx = {
@@ -1560,7 +1561,18 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
     }
     const limit = Math.min(timeoutMs,remaining);
     const result = await boundedStage(async signal=>{
-      let pulse=null,busy=false;
+      let pulse=null,busy=false,runtimeBusy=false;
+      const runtimePoll=async()=>{
+        if(runtimeBusy||signal.aborted)return;runtimeBusy=true;
+        try{
+          const data=await rpc(send,token,'list_runtimes',{},5000,{signal});
+          const rows=Array.isArray(data)?data:data?.runtimes;
+          if(signal.aborted||!Array.isArray(rows)||data.nextPageToken||data.error||rows.some(r=>typeof r?.name!=='string'))return;
+          const found=rows.find(r=>r.name===runtime);
+          onProgress({phase:stageDef.label,runtimeId,remoteSignal:{kind:'inventory',state:found?'OBSERVED':'NOT_LISTED'}});
+        }catch{/* Inventory silence is not proof of termination. */}
+        finally{runtimeBusy=false;}
+      };
       const poll=async()=>{
         if(busy||signal.aborted)return;
         busy=true;
@@ -1576,6 +1588,7 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
         finally{busy=false}
       };
       const timer=stageDef.id==='07-test'?setInterval(poll,15000):null;
+      const runtimeTimer=setInterval(runtimePoll,30000);
       try{return await executeCodeResumable(
       send,
       token,
@@ -1586,8 +1599,9 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
         signal,
         onRetry: info => emitProgress(`Re-attaching ${stageDef.label} (attempt ${info.attempt})`),
       }
-    )}finally{clearInterval(timer)}
+    )}finally{clearInterval(timer);clearInterval(runtimeTimer)}
     },limit,options.signal);
+    onProgress({phase:stageDef.label,runtimeId,remoteSignal:{kind:'execution',state:'OBSERVED'}});
     const lines = String(result.stdout || '').trim().split(/\r?\n/).filter(Boolean);
     const parsed = JSON.parse(lines.at(-1));
     return parsed;

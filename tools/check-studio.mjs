@@ -17,4 +17,4 @@ const rows=await Promise.all(accounts().map(async a=>{
  return result;
 }));
 console.table(rows);
-if(rows.some(r=>r.build==='Different'))console.log('Let existing work finish. Close the older dashboard before launching the verified folder.');
+if(rows.some(r=>r.build==='Different')){console.log('Let existing work finish. Close the older dashboard before launching the verified folder.');process.exitCode=2;}

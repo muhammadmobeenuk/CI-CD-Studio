@@ -46,7 +46,9 @@ function renderSignals(data){
  opPut('State',label);opPut('Explanation',h.message||'Owner diagnostics are unavailable.');
  opPut('Local',live?opClock(h.local):'—');opPut('Remote',live&&t.stage===7?opClock(h.remote):'—');
  opPut('LocalSub',live?'Last local signal · '+(t.version||'Unknown version'):'No active job');
- opPut('RemoteSub',live&&t.stage===7?'Time since reporter update':'Available during full tests');
+ opPut('RemoteSub',live&&t.stage===7?'Reporter sample · runtime '+(Number.isFinite(h.runtimeSignalAge)?opClock(h.runtimeSignalAge)+' ago':'unconfirmed'):'Provider observation');
+ if(live&&t.stage!==7)opPut('Remote',opClock(h.runtimeSignalAge));
+ if(live&&h.runtimeSignalState==='NOT_LISTED')opPut('RemoteSub','Not listed · cleanup unconfirmed');
  opPut('Stage',live?opClock(h.stage):opClock(j.durationSeconds));
  opPut('StageSub',live&&t.stage?'Stage '+t.stage+' · '+opClock(h.cap)+' limit':'Total duration');
  opPut('Retry',live?t.retries??'—':'—');
@@ -107,4 +109,40 @@ if(hasBrowserDom){
   copyText(profile==='primary'?'node autopilot/recovery.mjs':'node autopilot/profiles.mjs '+profile+' inspect',by('opHint'),'Inspection command copied.');
  };
  setInterval(()=>{if(!document.hidden&&['overview','accounts'].includes(resolveRoute()))refreshProfiles()},30000);
+}
+
+let reliabilityBusy=false,reliabilityLegacy=false;
+function renderReliability(report){
+ const rows=Array.isArray(report.checks)?report.checks:[];
+ const attention=rows.filter(x=>['BLOCKED','REVIEW','REPAIRABLE','UNKNOWN'].includes(x.state)).length;
+ by('relChecks').textContent=rows.length;
+ by('relAttention').textContent=attention;
+ by('relLockAge').textContent=Number.isFinite(report.lockAge)?opClock(report.lockAge):'—';
+ by('relState').textContent=report.localRepair?.available?'Safe repair available':!report.ok?'Blocked':attention?'Review':'Checks clear';
+ const tbody=by('relRows');tbody.replaceChildren();
+ for(const row of rows){
+  const tr=el('tr');const title=el('th','',row.name);title.scope='row';
+  const td=el('td');const status=el('span','relStatus',row.state);status.dataset.state=row.state;td.append(status);
+  tr.append(title,td,el('td','',row.detail));tbody.append(tr);
+ }
+ reliabilityLegacy=report.localRepair?.requiresLegacyConfirmation===true;
+ by('relRepair').textContent=reliabilityLegacy?'Confirm legacy workers stopped & repair':'Apply safe local repair';
+ by('relRepair').disabled=!report.localRepair?.available;
+}
+async function refreshReliability(){
+ if(reliabilityBusy)return;reliabilityBusy=true;
+ by('relRefresh').disabled=true;by('relRepair').disabled=true;
+ try{renderReliability(await get('/api/autopilot/reliability'));by('relMessage').textContent='Local diagnostics observed '+new Date().toLocaleTimeString();}
+ catch{by('relState').textContent='Unavailable';by('relMessage').textContent='Diagnostics could not be refreshed. Prior observations are not current.';by('relChecks').textContent='—';by('relAttention').textContent='—';by('relLockAge').textContent='—';by('relRows').replaceChildren();}
+ finally{reliabilityBusy=false;by('relRefresh').disabled=false;}
+}
+if(hasBrowserDom){
+ by('relRefresh').onclick=refreshReliability;
+ by('opRecovery').addEventListener('toggle',()=>{if(by('opRecovery').open)refreshReliability()});
+ by('relRepair').onclick=async()=>{
+  if(reliabilityBusy)return;reliabilityBusy=true;by('relRepair').disabled=true;by('relRefresh').disabled=true;
+  try{const result=await post('/api/autopilot/repair-local',{confirm:true,confirmLegacy:reliabilityLegacy});renderReliability(result.diagnostics);by('relMessage').textContent=result.changed?result.changes.join(' · '):result.reason||'No changes.';}
+  catch(e){by('relMessage').textContent=e.message||'Repair blocked; refresh diagnostics.';}
+  finally{reliabilityBusy=false;by('relRefresh').disabled=false;}
+ };
 }

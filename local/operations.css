@@ -46,3 +46,10 @@
 .opCheck small{color:var(--muted)}
 @media(max-width:1250px){.opMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.opSplit{grid-template-columns:1fr}.opDeck{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}}
 @media(max-width:640px){.opSplit{grid-template-columns:minmax(0,1fr)}.opMetrics,.opSplit{gap:10px}.opMetric{padding:12px}.opMetric>div{font-size:12px;gap:6px}.opBanner{flex-wrap:wrap}.opBanner .btn{margin:0}.opTotals{grid-template-columns:repeat(2,1fr)}.opMetric svg{width:16px}.opStrip span{order:4;width:100%}}
+
+/* V19.4 local reliability centre: real observed states, not simulated scores. */
+.relPanel{border-top:1px solid var(--line,#26364a);padding-top:1rem;margin-top:1rem;display:grid;gap:.75rem}
+.relPanel .pRow h3{margin:0;font-size:1rem}.relPanel .pRow .opTag{margin-left:auto}
+.relMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem}.relMetrics>div{display:grid;gap:.4rem;border:1px solid var(--line,#26364a);border-radius:.75rem;padding:.8rem;background:rgba(124,146,180,.05)}.relMetrics strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
+.relTable{overflow:auto;max-height:22rem}.relTable table{width:100%;border-collapse:collapse;min-width:29rem}.relTable th,.relTable td{text-align:left;vertical-align:top;padding:.65rem;border-bottom:1px solid var(--line,#26364a);font-size:.78rem}.relTable thead th{font-weight:600}.relTable tbody th{font-weight:500}.relStatus{font-size:.7rem;font-weight:650;letter-spacing:.03em}.relStatus[data-state=OK]{color:#4ade80}.relStatus[data-state=BLOCKED]{color:#fca5a5}.relStatus[data-state=REPAIRABLE],.relStatus[data-state=REVIEW]{color:#fcd34d}.relStatus[data-state=ACTIVE]{color:#7dd3fc}.relStatus[data-state=UNKNOWN]{color:inherit}
+@media(max-width:600px){.relMetrics{grid-template-columns:1fr}.relPanel .pRow{flex-wrap:wrap}.relPanel .pRow .opTag{margin-left:0}}
