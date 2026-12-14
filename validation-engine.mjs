@@ -1850,8 +1850,9 @@ export function createValidationEngine(store, {
     const studioSnapshotBefore = captureStudioIntegritySnapshot();
     let remoteVmDir = null;
     let cleanupDone = false;
+    let cleanupResult = null;
     const finalizeCleanup = async () => {
-      if (cleanupDone) return;
+      if (cleanupDone) return cleanupResult;
       cleanupDone = true;
       activeRuns.delete(validationId);
       if (task) activeTaskLocks.delete(task.taskId);
@@ -1865,15 +1866,17 @@ export function createValidationEngine(store, {
       await rm(snapshotDir, { recursive: true, force: true }).catch(() => { cleanupOk = false; });
       await rm(isolatedEnvDir, { recursive: true, force: true }).catch(() => { cleanupOk = false; });
       if (existsSync(snapshotDir) || existsSync(isolatedEnvDir)) cleanupOk = false;
+      cleanupResult = cleanupOk ? 'cleaned' : 'partial';
       try {
-        store.updateValidationRun(validationId, { cleanupStatus: cleanupOk ? 'cleaned' : 'partial' });
+        store.updateValidationRun(validationId, { cleanupStatus: cleanupResult });
       } catch {}
+      return cleanupResult;
     };
 
     try {
       await gitExec(resolvedRepo, ['rev-parse', '--verify', `${resolvedSha}^{commit}`], restrictedEnv);
       await mkdir(snapParent, { recursive: true });
-      await gitExec(resolvedRepo, ['worktree', 'add', '--detach', snapshotDir, resolvedSha], restrictedEnv);
+      await gitExec(resolvedRepo, ['-c', 'core.autocrlf=false', 'worktree', 'add', '--detach', snapshotDir, resolvedSha], restrictedEnv);
       const startRepoHead = await gitExec(resolvedRepo, ['rev-parse', 'HEAD'], restrictedEnv);
       if (chosenExecutionMode === 'isolated_vm' && !runVmGate) {
         remoteVmDir = await stageVmSnapshot({ repoPath: resolvedRepo, commitSha: resolvedSha, validationId });
@@ -2037,11 +2040,13 @@ export function createValidationEngine(store, {
       const testSummary = aggregateTestSummary(results);
       const totalDurationMs = Math.max(0, now() - runStartedAtMs);
 
+      const cleanupStatus = await finalizeCleanup();
       store.updateValidationRun(validationId, {
         status: overallStatus,
         evidenceDigest,
         invalidatedReason,
         durationMs: totalDurationMs,
+        cleanupStatus,
         gateSummary,
         testSummary,
         completedAt: observedAt,
@@ -2114,7 +2119,6 @@ export function createValidationEngine(store, {
         createdAt: observedAt,
       });
 
-      await finalizeCleanup();
       return store.getValidationRun(validationId);
     } catch (err) {
       const failedAt = new Date(now()).toISOString();

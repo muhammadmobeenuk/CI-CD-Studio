@@ -97,7 +97,7 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
  const startedAt=new Date(startedAtMs).toISOString();
  const scopedWorkspaces=workspaces??[{repository,port}];
  const history=createHistory(historyPath);const pipelines=specialized?createPipelines(historyPath===':memory:'?':memory:':historyPath+'.pipelines.sqlite'):null;const delivery=releaseDirectory?createReleaseEngine(releaseDirectory):null;let deployment=null;let evidenceBusy=false,evidenceLast=0;let retryBusy=false;let retryLast=0;let historyError=false,lastBackgroundAt=null,backgroundState=background?'waiting':'disabled',backgroundBusy=false,backgroundTimer=null,heartbeatTimer=null;
- const orchDbPath=specialized?(orchestrationPath||(dataDir?defaultOrchestrationPath(dataDir):(historyPath===':memory:'?':memory:':path.join(path.dirname(historyPath),'orchestration.sqlite')))):null;
+ const orchDbPath=specialized?(orchestrationPath||(dataDir?path.join(path.resolve(dataDir),'orchestration.sqlite'):(historyPath===':memory:'?':memory:':path.join(path.dirname(historyPath),'orchestration.sqlite')))):null;
  const orchestration=specialized?createOrchestrationStore(orchDbPath):null;
  const reconcileSummary=orchestration?orchestration.reconcileOnStartup():null;
  const antigravity=orchestration?createAntigravityAdapter(orchestration,{now,fetchImpl:agentFetch}):null;
@@ -812,7 +812,7 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
  const legacyDeliveryDir=path.join(studioDir,'local-delivery');
  const legacyDeliveryPending=primary&&deliveryDir&&path.resolve(legacyDeliveryDir).toLowerCase()!==deliveryDir.toLowerCase()?hasLegacyDeliveryData(legacyDeliveryDir):false;
  const historyPath=workspaceHistoryPath(repository,defaultHistoryPath(dataDir));
- const server=createMonitor({port,repository,workspaces:profiles,controls:process.argv.includes('--controls'),reviewedReruns:process.argv.includes('--reviewed-reruns'),releaseDirectory:deliveryDir,historyPath,dataDir,instanceId,studioDir,legacyDeliveryPending,background:!process.argv.includes('--no-background'),deploymentEnabled:process.argv.includes('--deployment')});
+ const server=createMonitor({port,repository,workspaces:profiles,controls:process.argv.includes('--controls'),reviewedReruns:process.argv.includes('--reviewed-reruns'),releaseDirectory:deliveryDir,historyPath,dataDir,orchestrationPath:cliArg('--data-dir=')?path.join(dataDir,'orchestration.sqlite'):defaultOrchestrationPath(dataDir),instanceId,studioDir,legacyDeliveryPending,background:!process.argv.includes('--no-background'),deploymentEnabled:process.argv.includes('--deployment')});
  server.on('error',e=>{console.error(e.code==='EADDRINUSE'?`Port ${port} is in use. Close the previous monitor.`:'Cannot start local monitor.');process.exitCode=1;});
  server.listen(port,HOST,()=>{console.log(`CI-CD-Studio V${RELEASE_VERSION}: http://127.0.0.1:${port} (${repository})\nLocal monitor. Close this terminal to stop monitoring.`);if(process.argv.includes('--open')&&process.platform==='win32')execFile('rundll32.exe',['url.dll,FileProtocolHandler',`http://127.0.0.1:${port}`],{windowsHide:true},()=>{});});
  let shuttingDown=false;
