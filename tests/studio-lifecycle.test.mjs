@@ -44,7 +44,8 @@ async function ps(args) {
     const text = (String(cause.stderr || '') + '\n' + String(cause.stdout || '')).replace(/\r?\n\s*/g, ' ');
     const reason = /PSSecurityException|running scripts is disabled|not digitally signed/i.test(text)
       ? 'SCRIPT_POLICY' : /PORT_CONFLICT|REFUSED_STOP|Refusing to register Studio startup task as Administrator|Refusing to run Studio as Administrator|Failed to spawn detached Studio supervisor|Studio failed to become ready|node.exe was not found|Access is denied|UnauthorizedAccessException|CommandNotFoundException|ParameterBindingException|PropertyNotFoundStrict/i.exec(text)?.[0] || (cause.killed ? 'TIMEOUT' : 'POWERSHELL_ERROR');
-    const failure = new Error('STUDIO_LIFECYCLE ' + script + ' ' + reason + ' (exit ' + cause.code + ')');
+    const detail = reason === 'POWERSHELL_ERROR' ? ' :: ' + text.trim().slice(0, 400) : '';
+    const failure = new Error('STUDIO_LIFECYCLE ' + script + ' ' + reason + ' (exit ' + cause.code + ')' + detail);
     failure.reason = reason;
     failure.exitCode = cause.code;
     throw failure;
