@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>RepX Studio · Local Cloud Verification</title>
+  <title>CI-CD-Studio · Local Dashboard</title>
   <link rel="stylesheet" href="/local.css">
   <link rel="icon" href="/favicon.svg">
 </head>
 <body>
   <a class="skip" href="#workspace">Skip to workspace</a>
-  <nav class="navRail" id="side" aria-label="Workspace"><small>Workspace</small><a href="/centre" aria-label="Command centre"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg><span>Command centre</span></a><a data-tab="overview" href="#overview"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg><span>Overview</span></a>
+  <nav class="navRail" id="side" aria-label="Workspace"><small>Workspace</small><a href="/centre" aria-label="Command centre"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg><span>Command centre</span></a><a href="http://127.0.0.1:8798/#assurance" target="_blank" rel="noopener noreferrer" aria-label="Assurance Lab"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span>Assurance Lab</span></a><a data-tab="overview" href="#overview"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg><span>Overview</span></a>
 <a data-tab="live" href="#live"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.247 7.761a6 6 0 0 1 0 8.478"/><path d="M19.075 4.933a10 10 0 0 1 0 14.134"/><path d="M4.925 19.067a10 10 0 0 1 0-14.134"/><path d="M7.753 16.239a6 6 0 0 1 0-8.478"/><circle cx="12" cy="12" r="2"/></svg><span>Live verification</span><span class="navBadge" id="navLiveBadge" hidden>RUN</span></a>
 <a data-tab="tests" href="#tests"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5h8"/><path d="M13 12h8"/><path d="M13 19h8"/><path d="m3 17 2 2 4-4"/><path d="m3 7 2 2 4-4"/></svg><span>Test results</span></a>
 <a data-tab="history" href="#history"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><span>Run history</span></a>
@@ -29,7 +29,7 @@
           <path d="m9 10 8 8-8 8m11-1h8M20 11h8" fill="none" stroke="#0c2527" stroke-width="3.4"/>
         </svg>
         <div>
-          <div class="brandTitle">RepX Studio <small id="brandVersion">V21 preview</small></div>
+          <div class="brandTitle">CI-CD-Studio <small id="brandVersion">V21.0.0</small></div>
           <div id="pAccount">PROFILE192</div>
         </div>
       </div>
@@ -253,6 +253,7 @@
             </div>
           </div>
           <p class="small" id="ovBudgetNote">Duration-based usage is estimated locally and is not provider-verified Google billing.</p>
+          <div id="ovBudgetLifecycle" class="small" aria-live="polite" style="margin-top:8px"></div>
         </section>
       </div>
     </section>

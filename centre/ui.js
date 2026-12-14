@@ -55,7 +55,7 @@ function render(){
  if(!Number.isInteger(n)||!titles[n-1]){location.hash='v1';return}
  document.querySelectorAll('nav a').forEach((a,i)=>{if(i+1===n)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
  $('group').textContent=groups[Object.keys(groups).filter(x=>x<=n).slice(-1)[0]];
- $('title').textContent=titles[n-1];document.title=titles[n-1]+' | RepX Studio';
+ $('title').textContent=titles[n-1];document.title=titles[n-1]+' | CI-CD-Studio';
  if(!data)return;
  exportsData=[];
  const d=data,days=$('period').value,m=d.periods[days],r=d.rows.filter(x=>x.at<=d.now&&x.at>=d.now-days*86400000),b=d.budget;

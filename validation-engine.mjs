@@ -1,7 +1,7 @@
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { cp, mkdir, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -28,10 +28,15 @@ export const GATE_STATUSES = Object.freeze([
 
 export const FAILURE_CLASSES = Object.freeze([
   'code',
-  'infrastructure',
+  'test_assertion',
   'dependency',
+  'infrastructure',
   'configuration',
   'security',
+  'resource_exhaustion',
+  'timeout',
+  'cancellation',
+  'unsupported_advisory',
   'unknown',
 ]);
 
@@ -76,8 +81,30 @@ const STRIPPED_ENV_KEYS = new Set([
   'REPX_BRIDGE_TOKEN',
 ]);
 
-const MAX_OUTPUT_BYTES = 262144;
+const MAX_HEAD_BYTES = 32 * 1024;
+const MAX_TAIL_BYTES = 256 * 1024;
+const MAX_FULL_LOG_BYTES = 16 * 1024 * 1024;
 const MAX_EXCERPT_CHARS = 8000;
+
+function stripAnsi(text) {
+  return String(text ?? '').replace(/\x1b\[[0-9;]*[A-Za-z]/g, '');
+}
+
+function toSafeGitDir(dirPath) {
+  return path.resolve(dirPath).replace(/\\/g, '/');
+}
+
+function normalizeSnapshotRelPath(filePath, snapshotDir = '') {
+  let norm = String(filePath || '').replace(/\\/g, '/').replace(/^file:\/\/\//i, '');
+  if (snapshotDir) {
+    const snapNorm = path.resolve(snapshotDir).replace(/\\/g, '/').replace(/\/+$/, '') + '/';
+    if (norm.toLowerCase().startsWith(snapNorm.toLowerCase())) {
+      norm = norm.slice(snapNorm.length);
+    }
+  }
+  norm = norm.replace(/^(?:[A-Za-z]:)?(?:\/[^/]+)*\/snapshots\/repx-snap-[^/]+\//i, '');
+  return norm.replace(/^\.\//, '');
+}
 
 function validationError(message, status = 400) {
   return Object.assign(new Error(message), { safe: true, status });
@@ -483,57 +510,256 @@ export function loadGateProfiles(dataDir = null) {
   return loadGateProfileDiagnostics(dataDir).profiles;
 }
 
-export function classifyFailure({ gateId = '', category = '', outputExcerpt = '', exitCode = null } = {}) {
-  const text = `${gateId}\n${category}\n${outputExcerpt}`;
-  if (/tamper|audit|cve|vulnerability|unauthorized|forbidden|origin|csrf|secret|redaction|security/i.test(text) || category === 'security') {
+export function parseGateOutput(output = '', { gateId = '', snapshotDir = '' } = {}) {
+  const clean = stripAnsi(redactSecrets(output || ''));
+  const lines = clean.split(/\r?\n/);
+
+  // 1. Parse final test runner totals (Vitest, Node --test, Playwright)
+  let testSummary = null;
+  const vtTestsMatches = [...clean.matchAll(/^\s*Tests\s+([^\r\n]+)$/gm)];
+  if (vtTestsMatches.length) {
+    const line = vtTestsMatches[vtTestsMatches.length - 1][1];
+    const num = re => { const m = line.match(re); return m ? Number(m[1]) : 0; };
+    const failed = num(/(\d+)\s+failed/i);
+    const passed = num(/(\d+)\s+passed/i);
+    const skipped = num(/(\d+)\s+skipped/i);
+    const todo = num(/(\d+)\s+todo/i);
+    const totM = line.match(/\((\d+)\)\s*$/);
+    const total = totM ? Number(totM[1]) : failed + passed + skipped + todo;
+    if (total > 0 || passed > 0 || failed > 0) {
+      testSummary = { runner: 'vitest', total, passed, failed, skipped, todo };
+    }
+  }
+  if (!testSummary) {
+    const tapNum = k => {
+      const m = [...clean.matchAll(new RegExp(`^#\\s+${k}\\s+(\\d+)\\r?$`, 'gm'))];
+      return m.length ? Number(m[m.length - 1][1]) : null;
+    };
+    const tTotal = tapNum('tests');
+    const tPass = tapNum('pass');
+    const tFail = tapNum('fail');
+    const tSkip = tapNum('skipped') ?? 0;
+    const tTodo = tapNum('todo') ?? 0;
+    if (tTotal !== null && tPass !== null && tFail !== null) {
+      testSummary = { runner: 'node', total: tTotal, passed: tPass, failed: tFail, skipped: tSkip, todo: tTodo };
+    }
+  }
+  if (!testSummary) {
+    const pwPass = [...clean.matchAll(/(\d+)\s+passed\b/gi)];
+    const pwFail = [...clean.matchAll(/(\d+)\s+failed\b/gi)];
+    const pwSkip = [...clean.matchAll(/(\d+)\s+skipped\b/gi)];
+    if (pwPass.length || pwFail.length) {
+      const passed = pwPass.length ? Number(pwPass[pwPass.length - 1][1]) : 0;
+      const failed = pwFail.length ? Number(pwFail[pwFail.length - 1][1]) : 0;
+      const skipped = pwSkip.length ? Number(pwSkip[pwSkip.length - 1][1]) : 0;
+      testSummary = { runner: 'playwright', total: passed + failed + skipped, passed, failed, skipped, todo: 0 };
+    }
+  }
+
+  // 2. Extract real failing assertions & affected files, excluding passing stderr| noise
+  const failingAssertions = [];
+  const affectedFiles = new Set();
+  const testIdentifiers = new Set();
+  const failureLines = [];
+
+  const addFile = raw => {
+    const stripped = String(raw || '').trim().replace(/:\d+(?::\d+)?$/, '');
+    const norm = normalizeSnapshotRelPath(stripped, snapshotDir);
+    if (!norm || norm.includes('node_modules/') || /vitest\/runner\/dist/i.test(norm)) return;
+    if (affectedFiles.size < 20) affectedFiles.add(norm);
+  };
+
+  // Detect Vitest "Failed Tests" section if present
+  const failedSectionIdx = clean.lastIndexOf('Failed Tests');
+  if (failedSectionIdx >= 0) {
+    const tailSection = clean.slice(failedSectionIdx);
+    const secLines = tailSection.split(/\r?\n/);
+    let current = null;
+    for (const rawLine of secLines) {
+      const line = rawLine.trim();
+      if (!line) continue;
+      if (/^Test Files\s+/i.test(line) || /^Tests\s+/i.test(line) || /^Start at\s+/i.test(line) || /^Duration\s+/i.test(line)) {
+        failureLines.push(line);
+        continue;
+      }
+      const failHeader = line.match(/^FAIL\s+(.+?)\s*>\s*(.+)$/);
+      if (failHeader) {
+        if (current) failingAssertions.push(current);
+        const file = normalizeSnapshotRelPath(failHeader[1].trim(), snapshotDir);
+        const test = failHeader[2].trim().slice(0, 200);
+        addFile(file);
+        if (testIdentifiers.size < 15) testIdentifiers.add(`${file} > ${test}`.slice(0, 180));
+        current = { file, test, message: '', expected: null, actual: null };
+        failureLines.push(line);
+        continue;
+      }
+      if (current) {
+        if (/^(?:AssertionError|Error|TypeError|ReferenceError|SyntaxError):/i.test(line) && !current.message) {
+          current.message = line.slice(0, 400);
+        } else if (/^Expected:/i.test(line)) {
+          current.expected = line.replace(/^Expected:\s*/i, '').slice(0, 200);
+        } else if (/^(?:Received|Actual):/i.test(line)) {
+          current.actual = line.replace(/^(?:Received|Actual):\s*/i, '').slice(0, 200);
+        } else if (/^❯\s+/.test(line)) {
+          const fm = line.match(/❯\s+([^\s:]+(?::\d+)?)/);
+          if (fm) addFile(fm[1]);
+        }
+        if (failureLines.length < 40) failureLines.push(line);
+      }
+    }
+    if (current) failingAssertions.push(current);
+  }
+
+  // Fallback for Node --test, tsc, or non-Vitest outputs (strictly skipping "stderr |" blocks)
+  if (!failingAssertions.length) {
+    let inStderrNoise = false;
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line) { inStderrNoise = false; continue; }
+      if (/^stderr\s*\|/i.test(line)) { inStderrNoise = true; continue; }
+      if (inStderrNoise) continue;
+
+      const isFailureLine = /^(?:not ok \d+|✖|FAIL\b|AssertionError\b|TypeError\b|SyntaxError\b|ReferenceError\b|.*error TS\d+|.*ERR_ASSERTION|Expected:|Received:|Actual:)/i.test(line);
+      if (isFailureLine) {
+        failureLines.push(line);
+        const tsMatch = line.match(/^([A-Za-z0-9_./\\-]+\.(?:ts|tsx|js|mjs|jsx))(?:\(\d+,\d+\)|:\d+)/);
+        if (tsMatch) addFile(tsMatch[1]);
+        const nodeMatch = line.match(/^(?:✖|not ok \d+\s*-\s*|FAIL\s+)(.+)$/i);
+        if (nodeMatch && testIdentifiers.size < 15) testIdentifiers.add(nodeMatch[1].trim().slice(0, 180));
+        if (/^(?:not ok \d+|✖|AssertionError)/i.test(line) && failingAssertions.length < 15) {
+          failingAssertions.push({
+            file: tsMatch ? normalizeSnapshotRelPath(tsMatch[1], snapshotDir) : null,
+            test: (nodeMatch ? nodeMatch[1].trim() : gateId || 'assertion').slice(0, 200),
+            message: line.slice(0, 400),
+            expected: null,
+            actual: null,
+          });
+        }
+      }
+    }
+  }
+
+  const relevantErrors = failureLines.length
+    ? failureLines.slice(0, 16)
+    : lines.map(l => l.trim()).filter(l => !/^stderr\s*\|/i.test(l) && /error|fail|✖|AssertionError|mismatch|timeout|refused|denied|invalid|tamper|blocked/i.test(l)).slice(0, 12);
+  if (!relevantErrors.length) {
+    const nonEmpty = lines.map(l => l.trim()).filter(Boolean);
+    relevantErrors.push(...nonEmpty.slice(-6));
+  }
+
+  return {
+    testSummary,
+    failingAssertions: failingAssertions.slice(0, 20),
+    affectedFiles: [...affectedFiles],
+    testIdentifiers: [...testIdentifiers],
+    relevantErrors,
+    failureText: failureLines.join('\n'),
+  };
+}
+
+export function classifyFailure({
+  gateId = '',
+  category = '',
+  status = '',
+  required = true,
+  outputExcerpt = '',
+  parsedFailure = null,
+  exitCode = null,
+} = {}) {
+  if (status === 'CANCELLED') return 'cancellation';
+  if (status === 'TIMED_OUT') return 'timeout';
+  if (status === 'NOT_SUPPORTED' && required === false) return 'unsupported_advisory';
+
+  const strippedExcerpt = stripAnsi(outputExcerpt || '')
+    .split(/\r?\n/)
+    .filter(l => !/^\s*stderr\s*\|/i.test(l))
+    .join('\n');
+  const analysisText = (parsedFailure?.failureText && parsedFailure.failureText.trim())
+    ? parsedFailure.failureText
+    : strippedExcerpt;
+  const text = `${gateId}\n${category}\n${analysisText}`;
+
+  if (/ENOSPC|no space left|JavaScript heap out of memory|out of memory|ENOMEM|killed.*memory/i.test(text)) {
+    return 'resource_exhaustion';
+  }
+  if (/timed?\s*out|DEADLINE_EXCEEDED|ETIMEDOUT/i.test(text)) {
+    return 'timeout';
+  }
+  if (category === 'security' || /\b(?:npm audit|critical vulnerability|high severity|CVE-\d{4}|tamper|secret.*detected|unauthorized origin|forbidden|bridge token)\b/i.test(text)) {
     return 'security';
   }
-  if (/ERESOLVE|ENOENT.*node_modules|lockfile|package-lock|ERR_MODULE_NOT_FOUND|Cannot find package|missing dependency|npm ERR!/i.test(text) || category === 'dependency') {
+  if (category === 'dependency' || /\b(?:ERESOLVE|ERR_MODULE_NOT_FOUND|Cannot find package|missing dependency|npm ERR!|package-lock)\b/i.test(text) || /ENOENT.*node_modules/i.test(text)) {
     return 'dependency';
   }
-  if (/ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|ENETUNREACH|ENOSPC|no space left|out of memory|spawn .* ENOENT|worktree|disk/i.test(text) || category === 'infrastructure') {
+  if (category === 'infrastructure' || /\b(?:ECONNREFUSED|EAI_AGAIN|ENOTFOUND|ENETUNREACH|dubious ownership|worktree|SSH)\b/i.test(text) || /spawn .* ENOENT/i.test(text)) {
     return 'infrastructure';
   }
-  if (/Invalid profile|config|manifest|environment|budget|Unexpected release|Missing .*\.json/i.test(text) || category === 'configuration' || category === 'budget' || category === 'release') {
+  if (['configuration', 'budget', 'release'].includes(category) || /\b(?:Invalid profile|manifest|gate config|budget exceeded|Unexpected release)\b/i.test(text)) {
     return 'configuration';
   }
-  if (/SyntaxError|TypeError|ReferenceError|AssertionError|error TS\d+|FAIL|not ok \d+|tests? failed|out of date/i.test(text) || exitCode === 1) {
+  if (
+    parsedFailure?.failingAssertions?.some(a => a.expected !== null || a.actual !== null || /AssertionError|expect\(|toBe|toEqual|Cache-Control/i.test(a.message || '')) ||
+    /\b(?:AssertionError|ERR_ASSERTION|expect\(|Expected:|Received:|Actual:)\b/i.test(analysisText)
+  ) {
+    return 'test_assertion';
+  }
+  if (/\b(?:SyntaxError|TypeError|ReferenceError|FAIL|tests? failed|out of date)\b/i.test(text) || /error TS\d+|not ok \d+/i.test(text) || exitCode === 1) {
     return 'code';
   }
   return 'unknown';
 }
 
-export function extractFailureDetails(outputExcerpt = '') {
-  const clean = redactSecrets(outputExcerpt);
-  const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-  const files = new Set();
-  const tests = new Set();
-
-  for (const line of lines) {
-    const fileMatches = line.match(/(?:[A-Za-z0-9_.-]+[\\/])*[A-Za-z0-9_.-]+\.(?:mjs|js|ts|tsx|jsx|json|ps1|html|css|py)(?::\d+)?/g);
-    if (fileMatches) {
-      for (const m of fileMatches) {
-        if (files.size < 20) files.add(m.replace(/\\/g, '/'));
-      }
-    }
-    const testMatch = line.match(/(?:✖|FAIL|not ok \d+\s*-\s*|test at\s+)(.+)/i);
-    if (testMatch && tests.size < 15) {
-      tests.add(testMatch[1].slice(0, 180));
-    }
-  }
-
-  const relevantErrors = lines
-    .filter(l => /error|fail|✖|AssertionError|mismatch|timeout|refused|denied|invalid|tamper|blocked/i.test(l))
-    .slice(0, 12);
-  if (!relevantErrors.length && lines.length) {
-    relevantErrors.push(...lines.slice(-6));
-  }
-
+export function extractFailureDetails(outputExcerpt = '', { gateId = '', snapshotDir = '' } = {}) {
+  const parsed = parseGateOutput(outputExcerpt, { gateId, snapshotDir });
   return {
-    affectedFiles: [...files],
-    testIdentifiers: [...tests],
-    relevantErrors,
+    affectedFiles: parsed.affectedFiles,
+    testIdentifiers: parsed.testIdentifiers,
+    relevantErrors: parsed.relevantErrors,
+    failingAssertions: parsed.failingAssertions,
+    testSummary: parsed.testSummary,
   };
+}
+
+export function summarizeGates(gates = []) {
+  const list = Array.isArray(gates) ? gates : [];
+  const mandatory = list.filter(g => g.required !== false);
+  const advisory = list.filter(g => g.required === false);
+  const count = (arr, st) => arr.filter(g => g.status === st).length;
+  const mandatoryPassed = count(mandatory, 'PASS');
+  const mandatoryFailed = count(mandatory, 'FAIL') + count(mandatory, 'TIMED_OUT') + count(mandatory, 'STALE');
+  const mandatoryBlocked = count(mandatory, 'BLOCKED');
+  const mandatoryPending = count(mandatory, 'PENDING') + count(mandatory, 'RUNNING');
+  const advisoryUnsupported = count(advisory, 'NOT_SUPPORTED') + count(advisory, 'SKIPPED');
+  const advisoryPassed = count(advisory, 'PASS');
+  const advisoryFailed = count(advisory, 'FAIL') + count(advisory, 'TIMED_OUT');
+  const parts = [`${mandatoryPassed}/${mandatory.length} mandatory PASS`];
+  if (advisory.length) {
+    if (advisoryUnsupported > 0) parts.push(`${advisoryUnsupported} advisory unsupported`);
+    else if (advisoryPassed > 0) parts.push(`${advisoryPassed}/${advisory.length} advisory PASS`);
+    else if (advisoryFailed > 0) parts.push(`${advisoryFailed} advisory FAIL`);
+  }
+  return {
+    mandatoryTotal: mandatory.length,
+    mandatoryPassed,
+    mandatoryFailed,
+    mandatoryBlocked,
+    mandatoryPending,
+    advisoryTotal: advisory.length,
+    advisoryPassed,
+    advisoryUnsupported,
+    advisoryFailed,
+    label: parts.join(' · '),
+  };
+}
+
+export function aggregateTestSummary(gates = []) {
+  for (const g of gates) {
+    if (g?.gateId === 'unit_tests' && g?.testSummary) return g.testSummary;
+  }
+  for (const g of gates) {
+    if (g?.testSummary) return g.testSummary;
+  }
+  return null;
 }
 
 export function computeFailureFingerprint(failedGates, failureClass, affectedFiles) {
@@ -607,7 +833,7 @@ export function createValidationEngine(store, {
   const activeTaskLocks = new Set();
 
   async function defaultProbeVm() {
-    const { target, keyPath, knownHostsPath } = resolveVmTarget();
+    const { target, keyPath, knownHostsPath, hostKeyAlias, kexAlgorithms } = resolveVmTarget();
     if (!existsSync(keyPath)) {
       return { available: false, target, reason: `VM SSH key not found at ${keyPath}` };
     }
@@ -615,6 +841,8 @@ export function createValidationEngine(store, {
       const cmd = 'hostname; systemctl is-active actions.runner.muhammadmobeenuk-RepX-AI.repx-ci-vm.service || true';
       const { stdout } = await exec('ssh', [
         '-i', keyPath,
+        '-o', `KexAlgorithms=${kexAlgorithms || 'curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256'}`,
+        ...(hostKeyAlias ? ['-o', `HostKeyAlias=${hostKeyAlias}`] : []),
         '-o', `UserKnownHostsFile=${knownHostsPath}`,
         '-o', 'StrictHostKeyChecking=yes',
         '-o', 'BatchMode=yes',
@@ -651,10 +879,12 @@ export function createValidationEngine(store, {
   const vmProber = probeVm || defaultProbeVm;
 
   async function sshExec(args, { input = null, timeoutMs = 60000 } = {}) {
-    const { target, keyPath, knownHostsPath } = resolveVmTarget();
+    const { target, keyPath, knownHostsPath, hostKeyAlias, kexAlgorithms } = resolveVmTarget();
     return new Promise((resolve, reject) => {
       const child = spawn('ssh', [
         '-i', keyPath,
+        '-o', `KexAlgorithms=${kexAlgorithms || 'curve25519-sha256,curve25519-sha256@libssh.org,ecdh-sha2-nistp256,ecdh-sha2-nistp384,ecdh-sha2-nistp521,diffie-hellman-group16-sha512,diffie-hellman-group18-sha512,diffie-hellman-group14-sha256'}`,
+        ...(hostKeyAlias ? ['-o', `HostKeyAlias=${hostKeyAlias}`] : []),
         '-o', `UserKnownHostsFile=${knownHostsPath}`,
         '-o', 'StrictHostKeyChecking=yes',
         '-o', 'BatchMode=yes',
@@ -782,7 +1012,7 @@ export function createValidationEngine(store, {
     };
   }
 
-  async function spawnCommand({ command, args, cwd, env, timeoutMs, validationId, signal }) {
+  async function spawnCommand({ command, args, cwd, env, timeoutMs, validationId, signal, logPath = null }) {
     let exe = command;
     let finalArgs = args;
     if (!ALLOWED_EXECUTABLES.has(command)) {
@@ -810,9 +1040,21 @@ export function createValidationEngine(store, {
       runMeta.lastActivityAtMs = started;
     }
 
+    let logStream = null;
+    let logBytesWritten = 0;
+    if (logPath) {
+      try {
+        mkdirSync(path.dirname(logPath), { recursive: true, mode: 0o700 });
+        logStream = createWriteStream(logPath, { flags: 'w', encoding: 'utf8', mode: 0o600 });
+      } catch {
+        logStream = null;
+      }
+    }
+
     return new Promise(resolve => {
-      let stdoutBuf = Buffer.alloc(0);
-      let stderrBuf = Buffer.alloc(0);
+      let headBuf = Buffer.alloc(0);
+      let tailBuf = Buffer.alloc(0);
+      let totalBytes = 0;
       let timedOut = false;
       let cancelled = false;
       let finished = false;
@@ -831,6 +1073,9 @@ export function createValidationEngine(store, {
         if (finished) return;
         finished = true;
         clearTimeout(timer);
+        if (logStream) {
+          try { logStream.end(); } catch {}
+        }
         if (child.pid && runMeta) runMeta.childPids.delete(child.pid);
         if (runMeta) {
           runMeta.childPromises.delete(donePromise);
@@ -857,10 +1102,21 @@ export function createValidationEngine(store, {
         if (child.pid) void killProcessTree(child.pid);
       }, timeoutMs);
 
-      const appendChunk = (target, chunk) => {
-        if (target.length >= MAX_OUTPUT_BYTES) return target;
-        const room = MAX_OUTPUT_BYTES - target.length;
-        return Buffer.concat([target, chunk.subarray(0, room)]);
+      const appendStreamChunk = chunk => {
+        totalBytes += chunk.length;
+        if (headBuf.length < MAX_HEAD_BYTES) {
+          const room = MAX_HEAD_BYTES - headBuf.length;
+          headBuf = Buffer.concat([headBuf, chunk.subarray(0, room)]);
+        }
+        const combinedTail = Buffer.concat([tailBuf, chunk]);
+        tailBuf = combinedTail.length > MAX_TAIL_BYTES
+          ? combinedTail.subarray(combinedTail.length - MAX_TAIL_BYTES)
+          : combinedTail;
+        if (logStream && logBytesWritten < MAX_FULL_LOG_BYTES) {
+          const cleanChunk = redactSecrets(chunk.toString('utf8'));
+          logBytesWritten += Buffer.byteLength(cleanChunk, 'utf8');
+          logStream.write(cleanChunk);
+        }
       };
       const recordActivity = chunk => {
         if (!runMeta) return;
@@ -872,38 +1128,51 @@ export function createValidationEngine(store, {
       };
 
       child.stdout?.on('data', chunk => {
-        stdoutBuf = appendChunk(stdoutBuf, chunk);
+        appendStreamChunk(chunk);
         recordActivity(chunk);
       });
       child.stderr?.on('data', chunk => {
-        stderrBuf = appendChunk(stderrBuf, chunk);
+        appendStreamChunk(chunk);
         recordActivity(chunk);
       });
 
       child.on('error', err => {
         const rawOut = err.message || 'Spawn error';
+        if (logStream) logStream.write(`\n[spawn error] ${redactSecrets(rawOut)}\n`);
         finishRun({
           status: cancelled ? 'CANCELLED' : timedOut ? 'TIMED_OUT' : 'FAIL',
           exitCode: -1,
           durationMs: Math.max(0, now() - started),
           rawOutput: rawOut,
+          logPath: logStream ? logPath : null,
         });
       });
 
       child.on('close', code => {
-        const combined = Buffer.concat([stdoutBuf, stderrBuf]).toString('utf8');
+        let combined;
+        if (totalBytes <= MAX_TAIL_BYTES) {
+          combined = tailBuf.toString('utf8');
+        } else {
+          combined = `${headBuf.toString('utf8')}\n...[middle ${totalBytes - headBuf.length - tailBuf.length} bytes omitted from memory; full redacted log saved]...\n${tailBuf.toString('utf8')}`;
+        }
         finishRun({
           status: cancelled ? 'CANCELLED' : timedOut ? 'TIMED_OUT' : code === 0 ? 'PASS' : 'FAIL',
           exitCode: typeof code === 'number' ? code : -1,
           durationMs: Math.max(0, now() - started),
           rawOutput: combined,
+          logPath: logStream ? logPath : null,
         });
       });
     });
   }
 
-  async function gitExec(repoPath, args, env = buildRestrictedEnv(), { trim = true } = {}) {
-    const { stdout } = await exec('git', ['-C', repoPath, ...args], {
+  async function gitExec(repoPath, args, env = buildRestrictedEnv(), { trim = true, extraSafeDirs = [] } = {}) {
+    const safeDirs = [toSafeGitDir(repoPath), ...extraSafeDirs.map(toSafeGitDir)];
+    const safeArgs = [];
+    for (const sd of new Set(safeDirs)) {
+      safeArgs.push('-c', `safe.directory=${sd}`);
+    }
+    const { stdout } = await exec('git', [...safeArgs, '-C', repoPath, ...args], {
       env,
       timeout: 20000,
       maxBuffer: 4 * 1024 * 1024,
@@ -917,7 +1186,7 @@ export function createValidationEngine(store, {
     for (const name of readdirSync(snapshotDir)) {
       if (name.endsWith('.mjs') || name.endsWith('.js')) targets.push(name);
     }
-    for (const sub of ['frontend', 'tools', 'acceptance', 'antigravity']) {
+    for (const sub of ['local', 'centre', 'autopilot', 'colab', 'scheduler', 'frontend', 'tools', 'acceptance', 'antigravity']) {
       const fullSub = path.join(snapshotDir, sub);
       if (!existsSync(fullSub)) continue;
       for (const name of readdirSync(fullSub)) {
@@ -927,17 +1196,31 @@ export function createValidationEngine(store, {
     return targets;
   }
 
-  async function executeSingleGate(gate, { snapshotDir, remoteDir = null, repoPath, repository, branch, commitSha, validationId, profile, executionMode, env, signal }) {
+  async function executeSingleGate(gate, { snapshotDir, remoteDir = null, repoPath, repository, branch, commitSha, validationId, profile, executionMode, env, signal, logDir = null }) {
     const startedAt = new Date(now()).toISOString();
     const t0 = now();
-    const finish = (status, exitCode, rawOutput) => {
-      const clean = redactSecrets(rawOutput || '');
-      const excerpt = clean.slice(-MAX_EXCERPT_CHARS);
+    const gateLogPath = logDir ? path.join(logDir, `${gate.id}.log`) : null;
+    const finish = (status, exitCode, rawOutput, explicitLogPath = null) => {
+      const clean = stripAnsi(redactSecrets(rawOutput || ''));
+      const parsed = parseGateOutput(clean, { gateId: gate.id, snapshotDir });
+      let excerpt = clean.slice(-MAX_EXCERPT_CHARS);
+      if (status !== 'PASS' && parsed.relevantErrors.length && clean.length > MAX_EXCERPT_CHARS) {
+        const failBlock = parsed.relevantErrors.join('\n').slice(0, Math.floor(MAX_EXCERPT_CHARS / 2));
+        const tailBlock = clean.slice(-Math.floor(MAX_EXCERPT_CHARS / 2));
+        excerpt = `${failBlock}\n---\n${tailBlock}`.slice(0, MAX_EXCERPT_CHARS);
+      }
       const outputSha256 = createHash('sha256').update(clean, 'utf8').digest('hex');
-      const details = status === 'PASS' ? { affectedFiles: [] } : extractFailureDetails(excerpt);
-      const failureClass = status === 'PASS' || status === 'SKIPPED' || status === 'NOT_SUPPORTED'
-        ? null
-        : classifyFailure({ gateId: gate.id, category: gate.category, outputExcerpt: excerpt, exitCode });
+      const failureClass = status === 'PASS' || status === 'SKIPPED' || (status === 'NOT_SUPPORTED' && gate.required === false)
+        ? (status === 'NOT_SUPPORTED' && gate.required === false ? 'unsupported_advisory' : null)
+        : classifyFailure({
+            gateId: gate.id,
+            category: gate.category,
+            status,
+            required: !!gate.required,
+            outputExcerpt: excerpt,
+            parsedFailure: parsed,
+            exitCode,
+          });
       return {
         gateRunId: `${validationId}:${gate.id}`,
         validationId,
@@ -953,8 +1236,11 @@ export function createValidationEngine(store, {
         completedAt: new Date(now()).toISOString(),
         outputExcerpt: excerpt,
         outputSha256,
-        affectedFiles: details.affectedFiles,
+        affectedFiles: status === 'PASS' ? [] : parsed.affectedFiles,
         failureClass,
+        logPath: explicitLogPath,
+        testSummary: parsed.testSummary || null,
+        failingAssertions: status === 'PASS' ? [] : parsed.failingAssertions,
       };
     };
 
@@ -1061,8 +1347,9 @@ export function createValidationEngine(store, {
           timeoutMs: gate.timeoutMs || 120000,
           validationId,
           signal,
+          logPath: gateLogPath,
         });
-        return finish(res.status, res.exitCode, res.rawOutput);
+        return finish(res.status, res.exitCode, res.rawOutput, res.logPath);
       }
 
       if (gate.kind === 'repx_npm_scripts') {
@@ -1122,11 +1409,12 @@ export function createValidationEngine(store, {
           timeoutMs: gate.timeoutMs || 120000,
           validationId,
           signal,
+          logPath: gateLogPath,
         });
         if (gate.id === 'security_audit' && res.status === 'FAIL' && /ENOTFOUND|EAI_AGAIN|ECONNRESET|ETIMEDOUT|audit endpoint returned|request to .* failed/i.test(res.rawOutput)) {
-          return finish('BLOCKED', res.exitCode, `Security audit endpoint unreachable; cannot certify dependency audit:\n${res.rawOutput}`);
+          return finish('BLOCKED', res.exitCode, `Security audit endpoint unreachable; cannot certify dependency audit:\n${res.rawOutput}`, res.logPath);
         }
-        return finish(res.status, res.exitCode, res.rawOutput);
+        return finish(res.status, res.exitCode, res.rawOutput, res.logPath);
       }
 
       if (gate.kind === 'repx_tsx_script') {
@@ -1142,8 +1430,9 @@ export function createValidationEngine(store, {
           timeoutMs: gate.timeoutMs || 240000,
           validationId,
           signal,
+          logPath: gateLogPath,
         });
-        return finish(res.status, res.exitCode, res.rawOutput);
+        return finish(res.status, res.exitCode, res.rawOutput, res.logPath);
       }
 
       if (gate.kind === 'repx_browser_suite') {
@@ -1262,34 +1551,28 @@ export function createValidationEngine(store, {
     }
 
     if (gate.kind === 'internal_core_tests') {
-      const candidateSuites = [
-        'tests/server.test.mjs',
-        'tests/security-scope.test.mjs',
-        'tests/hardening.test.mjs',
-        'tests/history.test.mjs',
-        'tests/pipelines.test.mjs',
-        'tests/workspaces.test.mjs',
-        'tests/acceptance.test.mjs',
-        'tests/v14-identity.test.mjs',
-        'tests/v15-state-machine.test.mjs',
-        'tests/v15-antigravity-adapter.test.mjs',
-        'tests/v15-approval-and-security.test.mjs',
-        'tests/v15-premerge-remediation.test.mjs',
-      ].filter(rel => existsSync(path.join(snapshotDir, rel)));
+      const testsDir = path.join(snapshotDir, 'tests');
+      const candidateSuites = existsSync(testsDir)
+        ? readdirSync(testsDir)
+            .filter(name => name.endsWith('.test.mjs'))
+            .sort()
+            .map(name => `tests/${name}`)
+        : [];
 
       if (!candidateSuites.length) {
         return finish('FAIL', 1, 'No test suites found in snapshot.');
       }
       const res = await spawnCommand({
         command: 'node',
-        args: ['--test', '--test-concurrency=1', ...candidateSuites],
+        args: ['--test', '--test-concurrency=1', '--test-reporter=tap', ...candidateSuites],
         cwd: snapshotDir,
         env,
-        timeoutMs: gate.timeoutMs || 120000,
+        timeoutMs: Math.max(gate.timeoutMs || 120000, 300000),
         validationId,
         signal,
+        logPath: gateLogPath,
       });
-      return finish(res.status, res.exitCode, res.rawOutput);
+      return finish(res.status, res.exitCode, res.rawOutput, res.logPath);
     }
 
     if (gate.kind === 'internal_db_integrity') {
@@ -1363,8 +1646,9 @@ export function createValidationEngine(store, {
         timeoutMs: gate.timeoutMs || 60000,
         validationId,
         signal,
+        logPath: gateLogPath,
       });
-      return finish(res.status, res.exitCode, res.rawOutput);
+      return finish(res.status, res.exitCode, res.rawOutput, res.logPath);
     }
 
     return finish('NOT_SUPPORTED', null, `Unsupported gate kind: ${gate.kind}`);
@@ -1453,6 +1737,13 @@ export function createValidationEngine(store, {
       );
     }
 
+    if (chosenExecutionMode === 'trusted_local' && profile.releaseEligible === true) {
+      const hasHeavyLocal = [...activeRuns.values()].some(r => r.executionMode === 'trusted_local' && r.releaseEligible === true);
+      if (hasHeavyLocal) {
+        throw validationError('Another full local validation is already running on this workstation; wait or cancel before starting another release run.', 429);
+      }
+    }
+
     const validationId = `val-${randomUUID().slice(0, 12)}`;
     const snapshotId = `snap-${resolvedSha.slice(0, 12)}-${randomUUID().slice(0, 6)}`;
     let snapParent = dataDir && !isPathInside(studioDir, dataDir)
@@ -1463,6 +1754,8 @@ export function createValidationEngine(store, {
     }
     const snapshotDir = path.join(snapParent, `repx-snap-${validationId}`);
     const isolatedEnvDir = path.join(snapParent, `repx-env-${validationId}`);
+    const logDir = dataDir ? path.join(dataDir, 'validation-logs', validationId) : null;
+    const runStartedAtMs = now();
 
     const restrictedEnv = buildRestrictedEnv(
       extraEnvCheck ? { ...process.env, ...extraEnvCheck } : process.env,
@@ -1514,12 +1807,14 @@ export function createValidationEngine(store, {
       childPromises: new Set(),
       donePromise,
       taskId: task?.taskId || null,
-      startedAtMs: now(),
+      executionMode: chosenExecutionMode,
+      releaseEligible,
+      startedAtMs: runStartedAtMs,
       currentGateId: null,
       currentGateName: null,
       currentSubprocess: null,
       gateStartedAtMs: null,
-      lastActivityAtMs: now(),
+      lastActivityAtMs: runStartedAtMs,
       lastActivityLine: null,
     });
 
@@ -1538,6 +1833,7 @@ export function createValidationEngine(store, {
       executionMode: chosenExecutionMode,
       releaseEligible,
       environment,
+      logDir,
       status: 'RUNNING',
     });
 
@@ -1557,11 +1853,34 @@ export function createValidationEngine(store, {
 
     const studioSnapshotBefore = captureStudioIntegritySnapshot();
     let remoteVmDir = null;
+    let cleanupDone = false;
+    let cleanupResult = null;
+    const finalizeCleanup = async () => {
+      if (cleanupDone) return cleanupResult;
+      cleanupDone = true;
+      activeRuns.delete(validationId);
+      if (task) activeTaskLocks.delete(task.taskId);
+      let cleanupOk = true;
+      if (remoteVmDir) {
+        await cleanupVmSnapshot(remoteVmDir).catch(() => { cleanupOk = false; });
+      }
+      try {
+        await gitExec(resolvedRepo, ['worktree', 'remove', '--force', snapshotDir], restrictedEnv, { extraSafeDirs: [snapshotDir] });
+      } catch {}
+      await rm(snapshotDir, { recursive: true, force: true }).catch(() => { cleanupOk = false; });
+      await rm(isolatedEnvDir, { recursive: true, force: true }).catch(() => { cleanupOk = false; });
+      if (existsSync(snapshotDir) || existsSync(isolatedEnvDir)) cleanupOk = false;
+      cleanupResult = cleanupOk ? 'cleaned' : 'partial';
+      try {
+        store.updateValidationRun(validationId, { cleanupStatus: cleanupResult });
+      } catch {}
+      return cleanupResult;
+    };
 
     try {
       await gitExec(resolvedRepo, ['rev-parse', '--verify', `${resolvedSha}^{commit}`], restrictedEnv);
       await mkdir(snapParent, { recursive: true });
-      await gitExec(resolvedRepo, ['worktree', 'add', '--detach', snapshotDir, resolvedSha], restrictedEnv);
+      await gitExec(resolvedRepo, ['-c', 'core.autocrlf=false', 'worktree', 'add', '--detach', snapshotDir, resolvedSha], restrictedEnv);
       const startRepoHead = await gitExec(resolvedRepo, ['rev-parse', 'HEAD'], restrictedEnv);
       if (chosenExecutionMode === 'isolated_vm' && !runVmGate) {
         remoteVmDir = await stageVmSnapshot({ repoPath: resolvedRepo, commitSha: resolvedSha, validationId });
@@ -1652,11 +1971,12 @@ export function createValidationEngine(store, {
           executionMode: chosenExecutionMode,
           env: restrictedEnv,
           signal: controller.signal,
+          logDir,
         });
         store.upsertValidationGate(res);
         results.push(res);
 
-        if ((gate.category === 'identity' || gate.failFast === true) && res.status !== 'PASS') {
+        if ((gate.category === 'identity' || gate.failFast === true || gate.id === 'dependency_check' || gate.id === 'production_build') && res.status !== 'PASS') {
           blockedReason = gate.category === 'identity'
             ? 'Blocked by prior identity fence failure.'
             : `Blocked by prior required gate failure: ${gate.name}`;
@@ -1720,10 +2040,19 @@ export function createValidationEngine(store, {
         gates: results,
       });
 
+      const gateSummary = summarizeGates(results);
+      const testSummary = aggregateTestSummary(results);
+      const totalDurationMs = Math.max(0, now() - runStartedAtMs);
+
+      const cleanupStatus = await finalizeCleanup();
       store.updateValidationRun(validationId, {
         status: overallStatus,
         evidenceDigest,
         invalidatedReason,
+        durationMs: totalDurationMs,
+        cleanupStatus,
+        gateSummary,
+        testSummary,
         completedAt: observedAt,
         observedAt,
       });
@@ -1799,26 +2128,48 @@ export function createValidationEngine(store, {
       const failedAt = new Date(now()).toISOString();
       const msg = redactSecrets(err?.message || 'Validation execution failed unexpectedly');
       try {
-        store.updateValidationRun(validationId, {
-          status: 'FAIL',
-          invalidatedReason: msg,
-          completedAt: failedAt,
-          observedAt: failedAt,
-        });
         const existingGates = store.getValidationRun(validationId)?.gates || [];
+        let markedFailure = false;
+        const updatedGates = [];
         for (const g of existingGates) {
-          if (g.status === 'PENDING' || g.status === 'RUNNING') {
-            store.upsertValidationGate({
+          if (g.status === 'RUNNING' || (!markedFailure && g.status === 'PENDING')) {
+            markedFailure = true;
+            const fc = classifyFailure({ gateId: g.gateId, category: 'infrastructure', status: 'FAIL', required: g.required, outputExcerpt: msg, exitCode: -1 });
+            const nextGate = {
               ...g,
               status: 'FAIL',
               exitCode: -1,
               completedAt: failedAt,
               outputExcerpt: msg,
               outputSha256: createHash('sha256').update(msg, 'utf8').digest('hex'),
-              failureClass: classifyFailure({ gateId: g.gateId, category: g.category, outputExcerpt: msg, exitCode: -1 }),
-            });
+              failureClass: fc,
+            };
+            store.upsertValidationGate(nextGate);
+            updatedGates.push(nextGate);
+          } else if (g.status === 'PENDING') {
+            const blockedGate = {
+              ...g,
+              status: 'BLOCKED',
+              exitCode: null,
+              completedAt: failedAt,
+              outputExcerpt: `Blocked because preflight or earlier gate failed: ${msg}`,
+              outputSha256: createHash('sha256').update('BLOCKED', 'utf8').digest('hex'),
+              failureClass: null,
+            };
+            store.upsertValidationGate(blockedGate);
+            updatedGates.push(blockedGate);
+          } else {
+            updatedGates.push(g);
           }
         }
+        store.updateValidationRun(validationId, {
+          status: 'FAIL',
+          invalidatedReason: msg,
+          durationMs: Math.max(0, now() - runStartedAtMs),
+          gateSummary: summarizeGates(updatedGates),
+          completedAt: failedAt,
+          observedAt: failedAt,
+        });
         const currentTask = task ? store.getTask(task.taskId) : null;
         if (currentTask?.state === 'VALIDATING') {
           applyTransition(store, {
@@ -1846,14 +2197,7 @@ export function createValidationEngine(store, {
       } catch {}
       throw err;
     } finally {
-      activeRuns.delete(validationId);
-      if (task) activeTaskLocks.delete(task.taskId);
-      if (remoteVmDir) await cleanupVmSnapshot(remoteVmDir);
-      try {
-        await gitExec(resolvedRepo, ['worktree', 'remove', '--force', snapshotDir], restrictedEnv);
-      } catch {}
-      await rm(snapshotDir, { recursive: true, force: true }).catch(() => {});
-      await rm(isolatedEnvDir, { recursive: true, force: true }).catch(() => {});
+      await finalizeCleanup();
       resolveValidationDone();
     }
   }
@@ -1998,12 +2342,26 @@ export function createValidationEngine(store, {
     const classCounts = new Map();
 
     for (const g of failedGates) {
-      const fc = g.failureClass || classifyFailure(g);
+      const parsed = parseGateOutput(g.outputExcerpt || '', { gateId: g.gateId });
+      const fc = g.failureClass || classifyFailure({
+        gateId: g.gateId,
+        category: g.category,
+        status: g.status,
+        required: g.required,
+        outputExcerpt: g.outputExcerpt || '',
+        parsedFailure: parsed,
+        exitCode: g.exitCode,
+      });
       classCounts.set(fc, (classCounts.get(fc) || 0) + 1);
-      const extracted = extractFailureDetails(g.outputExcerpt || '');
-      for (const f of extracted.affectedFiles) allFiles.add(f);
-      for (const t of extracted.testIdentifiers) allTests.add(t);
-      for (const e of extracted.relevantErrors) {
+      for (const f of (g.affectedFiles?.length ? g.affectedFiles : parsed.affectedFiles)) allFiles.add(f);
+      for (const t of parsed.testIdentifiers) allTests.add(t);
+      for (const a of (g.failingAssertions?.length ? g.failingAssertions : parsed.failingAssertions)) {
+        if (allErrors.length < 15) {
+          const detail = [a.file, a.test, a.message, a.expected !== null ? `Expected: ${a.expected}` : '', a.actual !== null ? `Actual: ${a.actual}` : ''].filter(Boolean).join(' | ');
+          if (detail) allErrors.push(`[${g.gateId}] ${detail}`);
+        }
+      }
+      for (const e of parsed.relevantErrors) {
         if (allErrors.length < 15) allErrors.push(`[${g.gateId}] ${e}`);
       }
     }

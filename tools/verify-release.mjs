@@ -8,7 +8,7 @@ const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 // Checks shipped files against a release manifest, not authenticity. Run before migration.
 export async function verifyRelease(directory=root,{installedDigest=null,requiredFiles=[
- 'tools/browser-environment.mjs','tools/supervisor-migration.mjs','centre/recovery-plan.mjs','centre/index.html','centre/ui.js','centre/style.css','centre/snapshot.mjs','tools/centre.mjs','app.js','index.html','server.mjs','start-ci-monitor.cmd',
+ 'tools/browser-environment.mjs','tools/supervisor-migration.mjs','tools/studio-agent.mjs','centre/execution-router.mjs','centre/recovery-plan.mjs','centre/index.html','centre/ui.js','centre/style.css','centre/snapshot.mjs','tools/centre.mjs','app.js','index.html','server.mjs','start-ci-monitor.cmd',
  'tools/build-frontend.mjs','tools/stage-release.mjs','acceptance/check.mjs',
  'v15-start-here.md','release-info.mjs','redact.mjs','orchestration-store.mjs',
  'state-machine.mjs','antigravity-adapter.mjs','validation-engine.mjs','antigravity/hook-relay.mjs',

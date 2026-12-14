@@ -7,6 +7,20 @@ function v15RenderValidationLab(){
  const tasks=v15State?.tasks||[],profiles=v15State?.profiles||[];
  const taskSel=$('v15ValTask'),profSel=$('v15ValProfile');
  const t=v15Task();
+ const active=v15State?.activeTask||null;
+ const banner=$('v15ActiveTaskBanner');
+ if(banner){
+  const showBanner=!!active&&(!t||active.taskId!==t.taskId||active.state==='VALIDATING');
+  banner.hidden=!showBanner;
+  if(showBanner){
+   set('v15ActiveTaskText',active.taskId===t?.taskId
+    ?`Active validation running: ${active.title} (${active.currentSha?.slice(0,10)||'no sha'})`
+    :`Active task: ${active.title} (${active.state}, ${active.currentSha?.slice(0,10)||'no sha'}) — currently viewing ${t?.title||'none'}`);
+   if($('v15SwitchActiveTask'))$('v15SwitchActiveTask').hidden=active.taskId===t?.taskId;
+  }
+ }
+ if($('v15NextAction'))set('v15NextAction',v15State?.recommendedNextAction?`Next permitted action: ${v15State.recommendedNextAction}`:'');
+
  const tOpts=tasks.length?tasks.map(x=>`<option value="${esc(x.taskId)}">${esc(x.title)} · ${esc(x.state)}</option>`).join(''):'<option value="">Create task in Orchestration first</option>';
  if(taskSel.dataset.sig!==tOpts){taskSel.innerHTML=tOpts;taskSel.dataset.sig=tOpts;}
  if(t)taskSel.value=t.taskId;
@@ -23,24 +37,54 @@ function v15RenderValidationLab(){
  $('v15ValFreshness').disabled=v15ActionBusy||!t||!val;
 
  set('v15ValStatus',val?val.status:'—');
- set('v15ValObserved',val?`${val.executionMode==='isolated_vm'?'Isolated VM':'Trusted local (not OS sandbox)'} · ${date(val.observedAt)}`:'No run yet');
+ const testLabel=val?.testSummary?` · Tests ${val.testSummary.passed}/${val.testSummary.total}`:'';
+ const cleanLabel=val?.cleanupStatus?` · cleanup ${val.cleanupStatus}`:'';
+ set('v15ValObserved',val?`${val.executionMode==='isolated_vm'?'Isolated VM':'Trusted local (not OS sandbox)'}${testLabel}${cleanLabel} · ${date(val.observedAt)}`:'No run yet');
  set('v15ValSha',val?.commitSha?val.commitSha.slice(0,12):t?.currentSha?.slice(0,12)||'—');
  set('v15ValConfig',val?`${val.gateConfigVersion}${val.gateConfigDigest?' · cfg '+val.gateConfigDigest.slice(0,8):''}`:profSel.value||'—');
  set('v15ValDigest',val?.evidenceDigest?val.evidenceDigest.slice(0,12):'—');
  set('v15ValSnapshot',val?`${val.snapshotId} · ${val.releaseEligible?'Release policy':'Quick dev only'}`:'Worktree/VM staged on run');
  const gates=Array.isArray(val?.gates)?val.gates:[];
- const passCount=gates.filter(g=>g.status==='PASS').length;
- set('v15ValGatesSummary',gates.length?`${passCount} / ${gates.length} PASS`:'—');
+ const mandatory=gates.filter(g=>g.required!==false);
+ const mandPass=mandatory.filter(g=>g.status==='PASS').length;
+ const gateLabel=val?.gateSummary?.label||(gates.length?`${mandPass}/${mandatory.length} mandatory PASS`:'—');
+ set('v15ValGatesSummary',gateLabel);
  set('v15ValStaleNote',profileChanged?'Selected profile differs from task — click Rebind profile/HEAD first':(val?.invalidatedReason||'Not invalidated'));
 
  const q=($('v15GateSearch')?.value||'').trim().toLowerCase(),f=$('v15GateFilter')?.value||'all';
  const filtered=gates.filter(g=>(f==='all'||g.status===f)&&[g.gateId,g.gateName,g.category,g.failureClass,g.outputExcerpt,(g.affectedFiles||[]).join(' ')].some(v=>String(v??'').toLowerCase().includes(q)));
- set('v15GateCount',val?`${filtered.length} of ${gates.length} gates · snapshot ${val.snapshotId}`:'Select a V15 task in HANDOFF and run validation');
+ set('v15GateCount',val?`${filtered.length} of ${gates.length} gates · snapshot ${val.snapshotId}${val.durationMs?` · ${Math.round(val.durationMs/1000)}s`:''}`:'Select a task in HANDOFF and run validation');
  $('v15GateRows').innerHTML=filtered.length?filtered.map(g=>{
   const css=v15GateTone[g.status]||'muted';
-  return `<tr><td><b>${esc(g.gateName)}</b><div class="small mono">${esc(g.commandLabel||g.gateId)} · ${g.required?'required':'advisory'}</div></td><td><span class="status ${css}">${esc(g.status)}</span></td><td class="mono small">exit ${g.exitCode??'—'}<div>${g.durationMs??0} ms</div></td><td class="small">${esc(g.failureClass||'—')}${g.affectedFiles?.length?`<div class="mono">${esc(g.affectedFiles.join(', '))}</div>`:''}</td><td><details><summary>Output (${esc(g.outputSha256?.slice(0,10)||'none')})</summary><pre class="v15-log-output">${esc(g.outputExcerpt||'No output captured.')}</pre></details></td></tr>`;
+  const assertions=Array.isArray(g.failingAssertions)&&g.failingAssertions.length
+   ?`<div class="small red">${g.failingAssertions.slice(0,3).map(a=>`${esc(a.file||'')} ${esc(a.test||a.message)}`).join(' · ')}</div>`:'';
+  const logBtn=g.logPath?`<button class="btn" type="button" data-load-log="${esc(val.validationId)}:${esc(g.gateId)}">Load full redacted log</button>`:'';
+  return `<tr><td><b>${esc(g.gateName)}</b><div class="small mono">${esc(g.commandLabel||g.gateId)} · ${g.required?'mandatory':'advisory'}</div></td><td><span class="status ${css}">${esc(g.status)}</span></td><td class="mono small">exit ${g.exitCode??'—'}<div>${g.durationMs??0} ms</div></td><td class="small">${esc(g.failureClass||'—')}${assertions}${g.affectedFiles?.length?`<div class="mono">${esc(g.affectedFiles.join(', '))}</div>`:''}</td><td><details><summary>Output (${esc(g.outputSha256?.slice(0,10)||'none')})</summary>${logBtn}<pre class="v15-log-output" id="v15LogPre_${esc(g.gateId)}">${esc(g.outputExcerpt||'No output captured.')}</pre></details></td></tr>`;
  }).join(''):`<tr><td colspan="5" class="empty">${val?'No matching gate records.':'No independent local validation run recorded yet for the selected task.'}</td></tr>`;
 }
+
+$('v15SwitchActiveTask')?.addEventListener('click',()=>{
+ const active=v15State?.activeTask;
+ if(!active)return;
+ v15SelectedTaskId=active.taskId;
+ delete $('v15ValProfile').dataset.userSet;
+ void v15LoadState(v15SelectedTaskId);
+});
+
+$('v15GateRows')?.addEventListener('click',async e=>{
+ const btn=e.target.closest('[data-load-log]');
+ if(!btn)return;
+ const [vid,gid]=btn.dataset.loadLog.split(':');
+ btn.disabled=true;btn.textContent='Loading…';
+ try{
+  const data=await get(`/api/orchestration/validation/${encodeURIComponent(vid)}/log/${encodeURIComponent(gid)}`);
+  const pre=$(`v15LogPre_${gid}`);
+  if(pre)pre.textContent=data.text||'Empty log.';
+  btn.textContent=`Full log loaded (${Math.round((data.bytes||0)/1024)} KiB)`;
+ }catch(err){
+  btn.textContent=err.message||'Log unavailable';
+ }finally{btn.disabled=false;}
+});
 
 $('v15ValTask')?.addEventListener('change',e=>{v15SelectedTaskId=e.target.value||null;delete $('v15ValProfile').dataset.userSet;void v15LoadState(v15SelectedTaskId);});
 $('v15ValProfile')?.addEventListener('change',e=>{e.target.dataset.userSet='1';v15RenderValidationLab();});

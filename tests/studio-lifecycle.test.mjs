@@ -41,10 +41,11 @@ async function ps(args) {
     });
   } catch (cause) {
     const script = args[0] === '-File' ? path.basename(args[1]) : 'PowerShell probe';
-    const text = String(cause.stderr || '') + '\n' + String(cause.stdout || '');
+    const text = (String(cause.stderr || '') + '\n' + String(cause.stdout || '')).replace(/\s+/g, ' ');
     const reason = /PSSecurityException|running scripts is disabled|not digitally signed/i.test(text)
       ? 'SCRIPT_POLICY' : /PORT_CONFLICT|REFUSED_STOP|Refusing to register Studio startup task as Administrator|Refusing to run Studio as Administrator|Failed to spawn detached Studio supervisor|Studio failed to become ready|node.exe was not found|Access is denied|UnauthorizedAccessException|CommandNotFoundException|ParameterBindingException|PropertyNotFoundStrict/i.exec(text)?.[0] || (cause.killed ? 'TIMEOUT' : 'POWERSHELL_ERROR');
-    const failure = new Error('STUDIO_LIFECYCLE ' + script + ' ' + reason + ' (exit ' + cause.code + ')');
+    const detail = reason === 'POWERSHELL_ERROR' ? ' :: ' + text.trim().slice(0, 400) : '';
+    const failure = new Error('STUDIO_LIFECYCLE ' + script + ' ' + reason + ' (exit ' + cause.code + ')' + detail);
     failure.reason = reason;
     failure.exitCode = cause.code;
     throw failure;
@@ -218,4 +219,14 @@ test('Start-Studio.ps1 and Stop-Studio.ps1 detect port conflict without terminat
     await new Promise((r) => dummy.close(r));
     rmSync(dataDir, { recursive: true, force: true });
   }
+});
+
+test('PowerShell stderr line-wrap normalization matches Administrator refusal message with non-zero exit', async () => {
+  const err = await ps([
+    '-Command',
+    "Write-Error \"Refusing to register Studio startup task as `r`nAdministrator. Run as the standard non-administrator user.\"; exit 1",
+  ]).then(() => null, e => e);
+  assert.ok(err, 'Expected non-zero exit error');
+  assert.equal(err.exitCode, 1);
+  assert.match(err.message, /Refusing to register Studio startup task as Administrator/);
 });

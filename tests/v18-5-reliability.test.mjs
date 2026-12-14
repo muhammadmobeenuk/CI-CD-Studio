@@ -1296,7 +1296,7 @@ test('[MOCKED] 33 install/upgrade/rollback: clean install without ADS, upgrade b
     'colab/RepX-Colab.ipynb', 'acceptance/workstation.mjs',
     'docs/V18.5-INSTALL-AND-UPGRADE.md', 'docs/V18.5-COLAB-CONNECTION.md',
     'docs/V18.5-ANTIGRAVITY-INTEGRATION.md', 'docs/V18.5-LIMITATIONS-AND-RISKS.md',
-    'tools/browser-environment.mjs','tools/supervisor-migration.mjs','centre/recovery-plan.mjs','centre/index.html','centre/ui.js','centre/style.css','centre/snapshot.mjs','tools/centre.mjs',
+    'tools/browser-environment.mjs','tools/supervisor-migration.mjs','centre/recovery-plan.mjs','centre/index.html','centre/ui.js','centre/style.css','centre/snapshot.mjs','tools/centre.mjs','tools/studio-agent.mjs','centre/execution-router.mjs',
   ];
   const writeFixtureBundle = (dir, version) => {
     const entries = [];
