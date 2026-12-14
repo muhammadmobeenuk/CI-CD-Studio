@@ -1,4 +1,6 @@
 import {accounts} from '../autopilot/health.mjs';
+import {lifecycleStatus} from './lifecycle.mjs';
+import {profileLayout} from '../autopilot/profile-layout.mjs';
 import { status as automationStatus } from '../autopilot/engine.mjs';
 import { home as automationHome } from '../autopilot/account.mjs';
 import { createServer } from 'node:http';
@@ -18,7 +20,9 @@ const appRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export function identity() {
   return {
     version: RELEASE_VERSION,
-    expectedTests: 363,
+    expectedTests: 372,
+    profile: process.env.REPX_STUDIO_PROFILE || 'primary',
+    instance: process.env.REPX_DASHBOARD_INSTANCE || null,
     digest: createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json', import.meta.url))).digest('hex'),
   };
 }
@@ -128,7 +132,9 @@ export function localServer({ queue = snapshot, load = sample, apiDeps = {} } = 
         return send(503, { error: 'Automation state unavailable' });
       }
     }
-    if(req.method==='GET'&&pathname==='/api/studio/profiles')return send(200,{accounts:accounts()});
+    if(req.method==='GET'&&pathname==='/api/studio/profiles'){
+      try { const rows=await Promise.all(accounts().map(async a=>({...a,desktop:await lifecycleStatus(profileLayout(a.name))}))); return send(200,{accounts:rows}); } catch { return send(503,{error:'Profile observations unavailable'}); }
+    }
     if (req.method === 'GET' && pathname === '/api/package') {
       return send(200, pkg);
     }
@@ -215,7 +221,7 @@ export async function acquirePidLock(pidFile, port) {
   const detected=await probeRunningDashboard(existing?.port||port);
   if(detected){
     const wanted=identity();
-    if(detected.version!==wanted.version||detected.digest!==wanted.digest){
+    if(detected.version!==wanted.version||detected.digest!==wanted.digest||detected.profile!==wanted.profile){
       throw Error('Port '+(existing?.port||port)+' serves Studio '+detected.version+' from another build. This folder is '+wanted.version+'. Let active jobs finish, close the old Studio and reopen START.cmd. No processes were stopped.');
     }
     if(!existing||!isPidAlive(existing.pid))throw Error('A different dashboard already owns this port. Check the profile and installation.');
@@ -228,7 +234,7 @@ export async function acquirePidLock(pidFile, port) {
       if (isOwnDashboardPidWindows(existing.pid)) {
         await new Promise(r => setTimeout(r, 400));
         const second=await probeRunningDashboard(existing.port);
-        if(second&&second.digest===identity().digest&&second.version===RELEASE_VERSION){
+        if(second&&second.digest===identity().digest&&second.version===RELEASE_VERSION&&second.profile===identity().profile){
           return { alreadyRunning: true, pid: existing.pid, port: existing.port };
         }
         throw Error(`Dashboard process PID ${existing.pid} is running but not responding on port ${existing.port}.`);
@@ -285,7 +291,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   }
 
   const portArg = process.argv.find(a => a.startsWith('--port='));
-  const port = portArg ? Number(portArg.slice(7)) : 8795;
+  const selected=profileLayout(process.env.REPX_STUDIO_PROFILE||'primary');
+  const port = portArg ? Number(portArg.slice(7)) : selected.port;
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     console.error('Invalid port specified.');
     process.exit(1);
@@ -320,6 +327,11 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     }, 2500).unref();
   };
 
+  if(process.argv.includes('--supervised')){
+    if(!process.send){console.error('Supervisor IPC required.');process.exit(1)}
+    process.on('message', m=>{if(m?.type==='studio-dashboard-stop')shutdown('supervisor')});
+    process.on('disconnect',()=>shutdown('supervisor disconnected'));
+  }
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('exit', () => releasePidLock(pidFile));

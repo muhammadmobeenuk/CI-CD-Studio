@@ -82,23 +82,47 @@ async function refreshProfiles(){
    const title=a.name[0].toUpperCase()+a.name.slice(1),h=a.health||{};
    const card=el('section','opProfile'),head=el('div','pRow'),meter=el('progress');
    head.append(el('h3','',title),el('span','opTag',a.current?'This console':'Port '+a.port));
-   const enough=Number.isFinite(a.limit)&&a.limit>0&&Number.isFinite(a.used);
-   meter.max=enough?a.limit:1;meter.value=enough?Math.min(a.limit,a.used):0;meter.setAttribute('aria-label',title+' daily estimate');
-   card.append(head,el('strong','',a.error?'Unavailable':!a.configured?'Not configured':enough?a.used.toFixed(3)+' / '+a.limit:'Limit unavailable'),meter,el('p','small','Estimated units · UTC day'));
+   const enough=Number.isFinite(a.limit)&&a.limit>0&&Number.isFinite(a.used)&&a.used>=0;
+   meter.max=enough?a.limit:1;if(enough)meter.value=Math.min(a.limit,a.used);else meter.hidden=true;
+   meter.setAttribute('aria-label',title+' configured daily estimate');
+   const desktop=a.desktop||{},status=desktop.server==='MATCH'?(desktop.managed?'Managed · '+desktop.supervisor:'Online · unmanaged'):desktop.server==='STOPPED'?(desktop.supervisor==='INTERRUPTED'?'Interrupted':'Offline'):desktop.server||'Unknown';
+   const signal=el('div','opAccountSignal');signal.dataset.level=desktop.server==='MATCH'&&desktop.supervisor!=='HEARTBEAT_STALE'?'good':desktop.server==='STOPPED'?'neutral':'warn';
+   signal.append(el('span','opDot'),el('span','',status));
+   card.append(head,signal,el('strong','',a.error?'Unavailable':!a.configured?'Not configured':enough?a.used.toFixed(3)+' / '+a.limit:'Estimate unavailable'),meter,el('p','small','Estimated units · UTC day · not Google balance'));
+   const facts=el('dl','opAccountFacts');
+   const fact=(k,v)=>{facts.append(el('dt','',k),el('dd','',v))};
+   fact('Daily headroom',Number.isFinite(a.remaining)?a.remaining.toFixed(3)+' units':'—');
+   fact('60 min estimate',Number.isFinite(a.planned60)?a.planned60.toFixed(3)+' units':'—');
+   fact('Plan headroom',Number.isFinite(a.remaining)&&Number.isFinite(a.planned60)?(a.remaining>=a.planned60?'Fits daily estimate':'Insufficient estimate'):'Unknown');
+   fact('Google sign-in',a.error?'Unknown':a.credentialRecord?'Stored · not checked':'No stored record');
+   fact('Supervisor heartbeat',desktop.managed&&Number.isFinite(desktop.heartbeatSeconds)?opClock(desktop.heartbeatSeconds)+' ago':'—');
+   fact('Local admission',({LOCAL_IDLE:'Idle · review live account',REVIEW:'Review required',SETUP_REQUIRED:'Setup required',UNKNOWN:'Unknown'})[a.admission]||'Unknown');
+   card.append(facts);
    if(!a.error){
-    const action=a.configured?'start':'setup';
-    const cmd=a.name==='primary'?(a.configured?'.\\START.cmd':'node autopilot/cli.mjs setup'):'node autopilot/profiles.mjs '+a.name+' '+action;
-    const button=el('button','btn btnSm','Copy '+action+' command');
-    button.onclick=()=>copyText(cmd,by('opMessage'),title+' command copied.');
-    card.append(button);
+    const commands=el('div','opAccountActions');
+    const button=(label,cmd)=>{const b=el('button','btn btnSm',label);b.type='button';b.onclick=()=>copyText(cmd,by('opMessage'),title+' command copied.');commands.append(b);return b};
+    const cli=a.name==='primary'?'node autopilot/cli.mjs':'node autopilot/profiles.mjs '+a.name;
+    if(!a.configured)button('Copy setup',cli+' setup');
+    if(desktop.server==='MATCH'){
+     const link=el('a','btn btnSm','Open console');link.href='http://127.0.0.1:'+a.port+'/';link.target='_blank';link.rel='noopener noreferrer';commands.append(link);
+    }else if(desktop.server==='STOPPED')button('Copy start','node local/lifecycle.mjs start '+a.name+' --open');
+    else button('Copy status','node local/lifecycle.mjs status '+a.name);
+    button('Copy diagnostics',a.name==='primary'?cli+' doctor --live':cli+' doctor-live');
+    if(desktop.managed){
+     const stop=button('Copy stop','node local/lifecycle.mjs stop '+a.name);stop.disabled=!desktop.safeToStop;
+     const restart=button('Copy restart','node local/lifecycle.mjs restart '+a.name);restart.disabled=!desktop.safeToStop;
+    }
+    card.append(commands);
    }
    deck.append(card);
    const tr=el('tr');
-   for(const value of [title,a.sha||'—',a.state==='RUNNING'&&!h.locked?'Unconfirmed':a.state||'—',a.configured?h.label:'—',a.error?'Unknown':h.reserved?'Held':'None',a.error?'Unknown':h.pending?'Pending':'None'])tr.append(el('td','',value));
+   for(const value of [title,a.sha||'—',a.state==='RUNNING'&&!h.locked?'Unconfirmed':a.state||'—',a.configured?h.label:'—',a.error?'Unknown':h.reserved?'Held':'None',a.error?'Unknown':h.pending?'Pending':a.runtimeCount?a.runtimeCount+' tracked':'None',a.error?'Unknown':a.cleanup?a.cleanup+' unresolved':'None',status])tr.append(el('td','',value));
    body.append(tr);
   }
+  const occupied=accounts.filter(a=>a.error||a.admission==='REVIEW');
+  by('opAdmission').textContent=occupied.length?'Review required: '+occupied.map(a=>a.name).join(', ')+'. Do not start another verification.':'No active or unresolved profile state observed. Live authentication and provider inventory remain separate checks.';
   opPut('Checked','Updated '+new Date().toLocaleTimeString());
- }catch{opPut('Summary','Profile status unavailable');opPut('Checked','Refresh failed · previous data may be stale')}
+ }catch{opPut('Summary','Profile status unavailable');opPut('Checked','Refresh failed · previous data may be stale');by('opAdmission').textContent='Profile observations unavailable. Do not infer readiness.';by('opProfiles').replaceChildren();by('opRows').replaceChildren()}
  finally{opLoading=false}
 }
 if(hasBrowserDom){

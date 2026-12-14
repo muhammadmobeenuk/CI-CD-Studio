@@ -1,3 +1,4 @@
+import {withProfileAdmission} from './admission.mjs';
 import {parseState} from './state-io.mjs';
 import {repairLocal,requireNoRecovery} from './reliability.mjs';
 import {checkServingBuild} from './build-guard.mjs';
@@ -744,14 +745,14 @@ export async function start(payload, manual = false, options = {}) {
   await checkServingBuild();
   repairLocal();
   const lock = join(home, 'running');
-  withBudgetLock(()=>{
+  withProfileAdmission(()=>withBudgetLock(()=>{
     // The same local mutex fences safe repairs and run-lock acquisition.
     if(existsSync(lock))throw new StudioError(ERROR_CODES.CONCURRENT_JOB,'A check is active or interrupted. Inspect Studio before retrying.');
     requireNoRecovery();
     mkdirSync(lock);
     try{save('running/owner.json',{protocol:194,pid:process.pid,id:null,at:now(),version:RELEASE_VERSION});}
     catch(e){/* Retain the ambiguous lock. */throw e;}
-  });
+  }),{home});
   const diskStore = createDiskStore();
   try {
     if(existsSync(join(home,'recovery-pending.json')))throw new StudioError(ERROR_CODES.RECOVERY_REQUIRED,'Interrupted recovery must be completed first.');

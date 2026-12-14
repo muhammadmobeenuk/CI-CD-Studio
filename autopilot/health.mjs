@@ -3,6 +3,8 @@ import {existsSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {homedir} from 'node:os';
 import {home} from './account.mjs';
+import {profileLayout} from './profile-layout.mjs';
+import {readLedgerFile} from './budget.mjs';
 export function age(at,now){
  const delta=now-Date.parse(at);
  return Number.isFinite(delta)&&delta>=0?Math.floor(delta/1000):null;
@@ -46,14 +48,24 @@ export function accounts(){
  const base=join(process.env.LOCALAPPDATA||homedir(),'RepX-Studio-Automation');
  const active=process.env.REPX_STUDIO_PROFILE||'primary';
  return ['primary','secondary','third'].map((name,i)=>{
-  const dir=name===active?home:i===0?base:join(base,'profiles',name);
-  const row={name,port:8795+i,current:name===active};
+  const layout=profileLayout(name);
+  const dir=name===active?home:layout.home;
+  const row={name,port:layout.port,current:name===active};
   try{
-   const c=json(dir,'config'),b=json(dir,'budget'),j=json(dir,'latest');
+   const c=json(dir,'config'),b=readLedgerFile(dir),j=json(dir,'latest'),pending=json(dir,'pending');
    const today=new Date().toISOString().slice(0,10);
-   return {...row,configured:!!c?.enabled,limit:c?.daily??null,used:b?.day===today?b.spent:0,
+   const limit=Number.isFinite(c?.daily)&&c.daily>0?c.daily:null;
+   const used=b?b.day===today?b.spent:0:null;
+   const rate=Number.isFinite(c?.rate)&&c.rate>0?c.rate:null;
+   const remaining=limit!==null&&used!==null?Math.max(0,limit-used):null;
+   const cleanup=b?.failedCleanups?.length||0, runtimeCount=b?.activeRuntimes?.length||0;
+   return {...row,configured:!!c?.enabled,limit,used,remaining,rate,
+    credentialRecord:existsSync(join(dir,'account.json')),auth:'NOT_CHECKED',
+    runtimeCount,cleanup,ledgerPresent:!!b,
+    planned60:rate===null?null:Math.ceil(rate*1.2*1e6)/1e6,
+    admission:cleanup||runtimeCount||pending||b?.activeReservation||existsSync(join(dir,'running'))||j?.state==='RUNNING'?'REVIEW':!c?.enabled?'SETUP_REQUIRED':remaining===null?'UNKNOWN':'LOCAL_IDLE',
     state:j?.state||null,sha:j?.sha?.slice(0,10)||null,
-    health:health(j,json(dir,'running/owner'),existsSync(join(dir,'running')),json(dir,'pending'),b?.activeReservation,Date.now(),json(dir,'cancel'))};
+    health:health(j,json(dir,'running/owner'),existsSync(join(dir,'running')),pending,b?.activeReservation,Date.now(),json(dir,'cancel'))};
   }catch{return {...row,error:true}}
  });
 }

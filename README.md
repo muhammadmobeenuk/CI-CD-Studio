@@ -1,6 +1,6 @@
-# RepX CI-CD Studio V19.4 · Cloud-first verification
+# RepX CI-CD Studio V19.4.1 · Windows lifecycle and multi-account reliability
 
-Read [V19.4.md](V19.4.md) first for installation, limits, Antigravity and GitHub. Use START.cmd for the dashboard and Verify-V19.cmd for Windows checks. This preview requires live acceptance on your account and workstation.
+Read [V19.4.1.md](V19.4.1.md) first for installation, limits, Antigravity and GitHub. Use START.cmd for supervised dashboard startup and Verify-V19.cmd for Windows checks. This preview requires live acceptance on your account and workstation.
 
 ---
 

@@ -49,7 +49,7 @@ export function inspectReliability(dir=home,now=Date.now()){
  const safeHistory=localSafe&&missingHistory&&(!locked||safeEmpty||safeOwned);
  check('Build','INFO','V'+RELEASE_VERSION+' · current process');
  check('Run lock',safeEmpty||safeOwned?'REPAIRABLE':locked?'REVIEW':'OK',safeOwned?'Recorded V19.4 owner absent; terminal evidence and clean ledger confirmed.':safeEmpty?'Old empty lock with terminal evidence. Confirm all legacy workers have exited before repair.':locked?'Lock present; no assumption about ownership.':'No run lock.');
- check('Worker',worker===true?'ACTIVE':worker===false?'REVIEW':'UNKNOWN',worker===true?'Recorded PID responds.':worker===false?'Recorded PID absent.':'No conclusive process identity.');
+ check('Worker',!locked&&j?.state!=='RUNNING'&&!owner?'IDLE':worker===true?'ACTIVE':worker===false?'REVIEW':'UNKNOWN',!locked&&j?.state!=='RUNNING'&&!owner?'No verification owner recorded; no running job.':worker===true?'Recorded PID responds.':worker===false?'Recorded PID absent.':'No conclusive process identity.');
  check('Budget ledger',cleanLedger?'OK':'REVIEW',cleanLedger?'No held reservation, active runtime or failed cleanup.':'Budget missing, unconfirmed, held or contains cleanup records.');
  check('Pending runtime',cleanPending?'OK':'BLOCKED',cleanPending?'No pending runtime record.':'Runtime identity must be reviewed.');
  check('Recovery journal',journalPresent?'BLOCKED':'OK',journalPresent?'Interrupted recovery must be resumed.':'No interrupted recovery transaction.');

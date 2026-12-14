@@ -52,6 +52,8 @@ function Write-StudioShortcuts {
   }
   $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
   $serverJs = Join-Path $dest 'local\server.mjs'
+  $managed = Test-Path -LiteralPath (Join-Path $dest 'local\lifecycle.mjs')
+  if ($managed) { $serverJs = Join-Path $dest 'local\lifecycle.mjs' }
   $cliJs = Join-Path $dest 'autopilot\cli.mjs'
   $nodePs = Escape-PsSingle $node
   $cliPs = Escape-PsSingle $cliJs
@@ -72,7 +74,7 @@ function Write-StudioShortcuts {
       $link.Description = "RepX Studio Cloud: $label"
     } else {
       $link.TargetPath = $node
-      $link.Arguments = "`"$serverJs`" --open"
+      $link.Arguments = if ($managed) { "`"$serverJs`" start primary --open" } else { "`"$serverJs`" --open" }
       $link.WindowStyle = 7
       $link.IconLocation = "$node,0"
       $link.Description = 'RepX Studio Cloud Local Dashboard'
@@ -97,6 +99,7 @@ function Write-StudioRegistry {
 function Set-StudioStartup([string]$mode) {
   if ($skipRegistry) { return }
   $runCmd = '"' + $node + '" "' + (Join-Path $dest 'local\server.mjs') + '"'
+  if (Test-Path -LiteralPath (Join-Path $dest 'local\lifecycle.mjs')) { $runCmd = '"' + $node + '" "' + (Join-Path $dest 'local\lifecycle.mjs') + '" start primary' }
   $existing = Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue
   $hasExisting = ($null -ne $existing -and $null -ne $existing.$runName)
   if ($mode -eq 'on') {

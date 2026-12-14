@@ -263,6 +263,7 @@ export async function stopLocalDashboard({
   const pidInfo = pidFile ? readDashboardPid(pidFile) : null;
   const port = pidInfo?.port || defaultPort;
   let httpVerified = false;
+  let managedDashboard = false;
   try {
     const res = await fetchImpl(`http://127.0.0.1:${port}/api/package`, {
       headers: { 'X-RepX-Monitor': '1' },
@@ -270,6 +271,7 @@ export async function stopLocalDashboard({
     });
     if (res.ok) {
       const pkg = await res.json();
+      managedDashboard = typeof pkg?.instance === 'string' && /^[a-f0-9-]{36}$/.test(pkg.instance);
       httpVerified =
         typeof pkg?.version === 'string' &&
         /^[a-f0-9]{64}$/.test(pkg?.digest ?? '') &&
@@ -279,6 +281,7 @@ export async function stopLocalDashboard({
     // Server may already be offline.
   }
 
+  if (managedDashboard) throw Error('Stop the supervised dashboard using its current lifecycle manager before installation, upgrade or rollback.');
   const out = shellRunner('stopServer', {
     target,
     port,

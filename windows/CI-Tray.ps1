@@ -12,8 +12,8 @@ $menu = New-Object System.Windows.Forms.ContextMenuStrip
 $script:RestartScript = Join-Path $PSScriptRoot 'Restart-Studio.ps1'
 $script:StopScript = Join-Path $PSScriptRoot 'Stop-Studio.ps1'
 $open = $menu.Items.Add('Open CI Studio'); $open.Add_Click({ Start-Process 'http://127.0.0.1:8787/' })
-$restartItem = $menu.Items.Add('Restart Studio'); $restartItem.Add_Click({ Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$script:RestartScript) -WindowStyle Hidden })
-$stopItem = $menu.Items.Add('Stop Studio'); $stopItem.Add_Click({ Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$script:StopScript) -WindowStyle Hidden })
+$restartItem = $menu.Items.Add('Restart Studio'); $restartItem.Add_Click({ Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$script:RestartScript,'-Port','8787') -WindowStyle Hidden })
+$stopItem = $menu.Items.Add('Stop Studio'); $stopItem.Add_Click({ Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoLogo','-NoProfile','-ExecutionPolicy','Bypass','-File',$script:StopScript,'-Port','8787') -WindowStyle Hidden })
 $exitItem = $menu.Items.Add('Exit tray companion'); $exitItem.Add_Click({ [System.Windows.Forms.Application]::ExitThread() })
 $icon.ContextMenuStrip = $menu
 $icon.Add_DoubleClick({ Start-Process 'http://127.0.0.1:8787/' })

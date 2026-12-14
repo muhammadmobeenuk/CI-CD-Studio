@@ -1,3 +1,10 @@
+# V19.4.1-preview.1
+
+- Profile-aware Windows lifecycle and supervised local dashboard.
+- Bounded child crash restart, identity-aware status, safe stop and explicit tray/logon controls.
+- Cross-profile admission guard for cooperating workers; no automatic cloud allocations.
+- Account centre observed desktop state, credential record, budget headroom and cleanup evidence.
+
 # V15.0.2 — Gold Release Certification Remediation
 
 Targeted hardening, operational UX, multi-repository safety, CI workflow repair, and sustained reliability verification on `feat/v15-studio-upgrade`:

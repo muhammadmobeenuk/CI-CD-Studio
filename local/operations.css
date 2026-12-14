@@ -53,3 +53,11 @@
 .relMetrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem}.relMetrics>div{display:grid;gap:.4rem;border:1px solid var(--line,#26364a);border-radius:.75rem;padding:.8rem;background:rgba(124,146,180,.05)}.relMetrics strong{font-size:1.35rem;font-variant-numeric:tabular-nums}
 .relTable{overflow:auto;max-height:22rem}.relTable table{width:100%;border-collapse:collapse;min-width:29rem}.relTable th,.relTable td{text-align:left;vertical-align:top;padding:.65rem;border-bottom:1px solid var(--line,#26364a);font-size:.78rem}.relTable thead th{font-weight:600}.relTable tbody th{font-weight:500}.relStatus{font-size:.7rem;font-weight:650;letter-spacing:.03em}.relStatus[data-state=OK]{color:#4ade80}.relStatus[data-state=BLOCKED]{color:#fca5a5}.relStatus[data-state=REPAIRABLE],.relStatus[data-state=REVIEW]{color:#fcd34d}.relStatus[data-state=ACTIVE]{color:#7dd3fc}.relStatus[data-state=UNKNOWN]{color:inherit}
 @media(max-width:600px){.relMetrics{grid-template-columns:1fr}.relPanel .pRow{flex-wrap:wrap}.relPanel .pRow .opTag{margin-left:0}}
+/* V19.4.1 profile lifecycle and budget evidence. */
+.opAccountSignal{display:flex;align-items:center;gap:8px;color:#a9bcd3;font-size:12px;margin:12px 0;min-height:24px}
+.opDot{display:inline-block;width:9px;height:9px;border-radius:50%;background:currentColor;flex:none}
+.opAccountSignal[data-level=good]{color:#82e5c5}.opAccountSignal[data-level=warn]{color:#ffcb86}
+.opAccountFacts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px 12px;border-top:1px solid #304357;padding-top:12px;margin:14px 0;color:#dce8f7;font-size:12px}
+.opAccountFacts dt{color:#a8bad0}.opAccountFacts dd{margin:0;text-align:right;overflow-wrap:anywhere;font-weight:600}
+.opAccountActions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.opAccountActions .btn{white-space:normal;min-height:34px}.opAccountActions button:disabled{opacity:.45;cursor:not-allowed}
+.opAdmission{border-top:1px solid #2b4054;padding-top:14px;margin-top:18px;color:#b7c8dd;line-height:1.5}

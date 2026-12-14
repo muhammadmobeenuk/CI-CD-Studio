@@ -12,7 +12,7 @@ const rows=await Promise.all(accounts().map(async a=>{
   const data=await reply.json();
   if(!/^[0-9.]+(?:-[a-z0-9.]+)?$/i.test(data.version))return result;
   result.server=data.version;
-  result.build=data.digest===wanted.digest&&data.version===wanted.version?'Matches':'Different';
+  result.build=data.digest===wanted.digest&&data.version===wanted.version&&data.profile===a.name?'Matches':'Different';
  }catch{}
  return result;
 }));
