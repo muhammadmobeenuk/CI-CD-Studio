@@ -71,12 +71,17 @@ test('evaluateOverallStatus ensures skipped, cancelled, stale, or not_supported 
   );
 });
 
-test('classifyFailure identifies code, infrastructure, dependency, configuration, security, and unknown failures', () => {
-  assert.equal(classifyFailure({ outputExcerpt: 'AssertionError: expected 1 to equal 2', exitCode: 1 }), 'code');
-  assert.equal(classifyFailure({ outputExcerpt: 'ENOSPC: no space left on device' }), 'infrastructure');
+test('classifyFailure identifies code, test_assertion, infrastructure, dependency, configuration, security, resource_exhaustion, timeout, cancellation, unsupported_advisory, and unknown failures', () => {
+  assert.equal(classifyFailure({ outputExcerpt: 'AssertionError: expected 1 to equal 2', exitCode: 1 }), 'test_assertion');
+  assert.equal(classifyFailure({ outputExcerpt: 'SyntaxError: Unexpected token', exitCode: 1 }), 'code');
+  assert.equal(classifyFailure({ outputExcerpt: 'ECONNREFUSED 127.0.0.1:8798' }), 'infrastructure');
+  assert.equal(classifyFailure({ outputExcerpt: 'ENOSPC: no space left on device' }), 'resource_exhaustion');
   assert.equal(classifyFailure({ outputExcerpt: 'npm ERR! ERESOLVE unable to resolve dependency tree' }), 'dependency');
   assert.equal(classifyFailure({ outputExcerpt: 'Invalid manifest budget exceeded', category: 'budget' }), 'configuration');
   assert.equal(classifyFailure({ outputExcerpt: 'npm audit found critical vulnerability', category: 'security' }), 'security');
+  assert.equal(classifyFailure({ status: 'TIMED_OUT', outputExcerpt: 'Command timed out' }), 'timeout');
+  assert.equal(classifyFailure({ status: 'CANCELLED', outputExcerpt: 'Cancelled' }), 'cancellation');
+  assert.equal(classifyFailure({ status: 'NOT_SUPPORTED', required: false, outputExcerpt: 'Offline' }), 'unsupported_advisory');
   assert.equal(classifyFailure({ outputExcerpt: 'mysterious exit', exitCode: 42 }), 'unknown');
 });
 
@@ -159,7 +164,7 @@ test('validation engine executes in isolated worktree snapshot, enforces freshne
     assert.equal(store.getTask('task-v1').state, 'FAILED');
 
     const pkg1 = engine.buildRepairPackage({ task: store.getTask('task-v1'), validationRun: valFail });
-    assert.equal(pkg1.failureClass, 'code');
+    assert.equal(pkg1.failureClass, 'test_assertion');
     assert.equal(pkg1.repeatedFailureCount, 0);
     assert.equal(pkg1.escalated, false);
     assert.ok(pkg1.package.constraints.some(c => /untrusted diagnostic data/i.test(c)));

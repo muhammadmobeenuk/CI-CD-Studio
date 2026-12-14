@@ -7,12 +7,16 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
 import { verifyRelease } from './verify-release.mjs';
+import { RELEASE_VERSION } from '../release-info.mjs';
 import { durableWrite, readState, writeState } from '../autopilot/state-io.mjs';
 import { profileLayout, PROFILE_PORTS } from '../autopilot/profile-layout.mjs';
 import { profileBusy } from '../autopilot/admission.mjs';
 import { lifecycleStatus } from '../local/lifecycle.mjs';
 const root=realpathSync(fileURLToPath(new URL('../',import.meta.url)));
-const oldDigest='e243b1e4395b49ef4e3d24878fffe5ea975d8f8f0814d20fdb42544619368b0d';
+const oldDigests=new Set([
+ 'e243b1e4395b49ef4e3d24878fffe5ea975d8f8f0814d20fdb42544619368b0d', // 21.0.0-preview.4
+ '2c0bfd633b1f5e882278b9d6258567a2137b11da0ebd897e4f60e36742e990cc', // 21.0.0-rc.1
+]);
 const manifest='RELEASE-MANIFEST.json', sha=b=>createHash('sha256').update(b).digest('hex');
 const inside=(parent,child)=>{const r=relative(parent,child);return !r||(!isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+sep))};
 function checkedPath(base,name){
@@ -59,7 +63,7 @@ export function stopPlan(observations){
 export function inspectTarget(target){
  target=realpathSync(target);ensureTarget(target);
  const identity=digest(bytes(target,manifest));
- if(![oldDigest,digest(bytes(root,manifest))].includes(identity))throw Error('Unsupported baseline. Keep the current installation intact.');
+ if(!oldDigests.has(identity)&&identity!==digest(bytes(root,manifest)))throw Error('Unsupported baseline. Keep the current installation intact.');
  entries(target);runAt(target,['tools/verify-release.mjs']);
  const profiles=Object.keys(PROFILE_PORTS).map(name=>{
  const status=JSON.parse(runAt(target,['local/lifecycle.mjs','status',name]));
@@ -84,19 +88,20 @@ export async function upgradeCheckout(target){
  target=realpathSync(target);ensureTarget(target);await verifyRelease(root);
  return locked(async marker=>{
   if(existsSync(marker))throw Error('Interrupted upgrade exists. Use status or rollback.');
-  if(digest(bytes(target,manifest))!==oldDigest)throw Error('Target is not the exact verified V21 Consolidated Preview 4 baseline. No changes made.');
+  const targetDigest=digest(bytes(target,manifest));
+  if(!oldDigests.has(targetDigest))throw Error('Target is not an exact verified V21 baseline (Preview 4 or RC1). No changes made.');
   inspectScripts(root);const old=entries(target),next=entries(root);runAt(target,['tools/verify-release.mjs']);
   await ensureIdle({stopOld:true,target});
   const backup=join(dirname(target),'Studio-upgrade-backup-'+randomUUID());mkdirSync(backup,{mode:0o700});const before=join(backup,'before'),after=join(backup,'after');mkdirSync(before);mkdirSync(after);
   copyChecked(target,before,old);copyChecked(root,after,next);entries(before);entries(after);await ensureIdle();
-  const journal={schema:1,target,backup,oldDigest,newDigest:next.get(manifest),state:'APPLYING',at:new Date().toISOString()};
+  const journal={schema:1,target,backup,oldDigest:targetDigest,newDigest:next.get(manifest),state:'APPLYING',at:new Date().toISOString()};
   writeState(join(backup,'transaction.json'),journal);writeState(marker,journal);console.log('Recovery backup: '+backup);
-  try{reconcileFiles(target,before,after,'apply');await ensureIdle();runAt(target,['tools/verify-release.mjs']);runAt(target,['tools/build-frontend.mjs','--check']);writeState(join(backup,'transaction.json'),{...journal,state:'APPLIED'});unlinkSync(marker);return {ok:true,backup,version:'21.0.0-rc.1',restart:'manual after tests'}}
+  try{reconcileFiles(target,before,after,'apply');await ensureIdle();runAt(target,['tools/verify-release.mjs']);runAt(target,['tools/build-frontend.mjs','--check']);writeState(join(backup,'transaction.json'),{...journal,state:'APPLIED'});unlinkSync(marker);return {ok:true,backup,version:RELEASE_VERSION,restart:'manual after tests'}}
   catch(e){try{await ensureIdle();reconcileFiles(target,before,after,'rollback');runAt(target,['tools/verify-release.mjs']);writeState(join(backup,'transaction.json'),{...journal,state:'ROLLED_BACK'});unlinkSync(marker)}catch{throw Error('Upgrade interrupted; rollback not confirmed. Preserve backup and marker. '+backup)}throw Error('Upgrade reverted: '+e.message)}
  });
 }
 function verifiedTransaction(j,target){
- if(!j||j.schema!==1||j.target!==target||j.oldDigest!==oldDigest||j.newDigest!==digest(bytes(root,manifest)))throw Error('No matching upgrade transaction.');
+ if(!j||j.schema!==1||j.target!==target||!oldDigests.has(j.oldDigest)||j.newDigest!==digest(bytes(root,manifest)))throw Error('No matching upgrade transaction.');
  const backup=realpathSync(j.backup);if(dirname(backup)!==dirname(target)||!/^Studio-upgrade-backup-[a-f0-9-]{36}$/.test(backup.split(sep).at(-1)))throw Error('Invalid backup location');
  const before=join(backup,'before'),after=join(backup,'after');for(const d of [before,after])if(realpathSync(d)!==d||!lstatSync(d).isDirectory())throw Error('Invalid backup directory');
  if(digest(bytes(before,manifest))!==j.oldDigest||digest(bytes(after,manifest))!==j.newDigest)throw Error('Backup manifest mismatch');

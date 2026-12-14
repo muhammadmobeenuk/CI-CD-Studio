@@ -194,7 +194,7 @@ export function createOrchestrationStore(filename = ':memory:') {
     return cols.some(c => c.name === column);
   }
 
-  const schemaVersion = ensureSchemaVersion(db, 'orchestration', 2, () => {
+  const schemaVersion = ensureSchemaVersion(db, 'orchestration', 3, () => {
     if (!hasColumn('validation_runs', 'gate_config_digest')) {
       db.exec('ALTER TABLE validation_runs ADD COLUMN gate_config_digest TEXT');
     }
@@ -203,6 +203,30 @@ export function createOrchestrationStore(filename = ':memory:') {
     }
     if (!hasColumn('validation_runs', 'release_eligible')) {
       db.exec('ALTER TABLE validation_runs ADD COLUMN release_eligible INTEGER NOT NULL DEFAULT 0');
+    }
+    if (!hasColumn('validation_runs', 'duration_ms')) {
+      db.exec('ALTER TABLE validation_runs ADD COLUMN duration_ms INTEGER');
+    }
+    if (!hasColumn('validation_runs', 'cleanup_status')) {
+      db.exec('ALTER TABLE validation_runs ADD COLUMN cleanup_status TEXT');
+    }
+    if (!hasColumn('validation_runs', 'test_summary_json')) {
+      db.exec('ALTER TABLE validation_runs ADD COLUMN test_summary_json TEXT');
+    }
+    if (!hasColumn('validation_runs', 'gate_summary_json')) {
+      db.exec('ALTER TABLE validation_runs ADD COLUMN gate_summary_json TEXT');
+    }
+    if (!hasColumn('validation_runs', 'log_dir')) {
+      db.exec('ALTER TABLE validation_runs ADD COLUMN log_dir TEXT');
+    }
+    if (!hasColumn('validation_gates', 'log_path')) {
+      db.exec('ALTER TABLE validation_gates ADD COLUMN log_path TEXT');
+    }
+    if (!hasColumn('validation_gates', 'test_summary_json')) {
+      db.exec('ALTER TABLE validation_gates ADD COLUMN test_summary_json TEXT');
+    }
+    if (!hasColumn('validation_gates', 'failing_assertions_json')) {
+      db.exec("ALTER TABLE validation_gates ADD COLUMN failing_assertions_json TEXT NOT NULL DEFAULT '[]'");
     }
     if (!hasColumn('approvals', 'gate_config_digest')) {
       db.exec('ALTER TABLE approvals ADD COLUMN gate_config_digest TEXT');
@@ -335,6 +359,9 @@ export function createOrchestrationStore(filename = ':memory:') {
     outputSha256: r.output_sha256,
     affectedFiles: safeJsonParse(r.affected_files_json, []),
     failureClass: r.failure_class,
+    logPath: r.log_path || null,
+    testSummary: safeJsonParse(r.test_summary_json, null),
+    failingAssertions: safeJsonParse(r.failing_assertions_json, []),
   });
 
   const mapValidation = r => r ? ({
@@ -355,6 +382,11 @@ export function createOrchestrationStore(filename = ':memory:') {
     status: r.status,
     evidenceDigest: r.evidence_digest,
     invalidatedReason: r.invalidated_reason,
+    durationMs: r.duration_ms ?? null,
+    cleanupStatus: r.cleanup_status || null,
+    testSummary: safeJsonParse(r.test_summary_json, null),
+    gateSummary: safeJsonParse(r.gate_summary_json, null),
+    logDir: r.log_dir || null,
     startedAt: r.started_at,
     completedAt: r.completed_at,
     observedAt: r.observed_at,
@@ -686,8 +718,8 @@ export function createOrchestrationStore(filename = ':memory:') {
       const t = run.startedAt || nowIso();
       return transaction(() => {
         db.prepare(`
-          INSERT INTO validation_runs(validation_id, task_id, attempt_id, repository, repo_path, branch, commit_sha, snapshot_id, worktree_path, gate_config_version, gate_config_digest, execution_mode, release_eligible, environment_json, status, evidence_digest, invalidated_reason, started_at, completed_at, observed_at)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          INSERT INTO validation_runs(validation_id, task_id, attempt_id, repository, repo_path, branch, commit_sha, snapshot_id, worktree_path, gate_config_version, gate_config_digest, execution_mode, release_eligible, environment_json, status, evidence_digest, invalidated_reason, duration_ms, cleanup_status, test_summary_json, gate_summary_json, log_dir, started_at, completed_at, observed_at)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
         `).run(
           run.validationId,
           run.taskId || null,
@@ -706,6 +738,11 @@ export function createOrchestrationStore(filename = ':memory:') {
           run.status || 'RUNNING',
           run.evidenceDigest || null,
           run.invalidatedReason || null,
+          run.durationMs ?? null,
+          run.cleanupStatus || null,
+          run.testSummary ? JSON.stringify(run.testSummary) : null,
+          run.gateSummary ? JSON.stringify(run.gateSummary) : null,
+          run.logDir || null,
           t,
           run.completedAt || null,
           run.observedAt || t
@@ -723,6 +760,11 @@ export function createOrchestrationStore(filename = ':memory:') {
         releaseEligible: 'release_eligible',
         evidenceDigest: 'evidence_digest',
         invalidatedReason: 'invalidated_reason',
+        durationMs: 'duration_ms',
+        cleanupStatus: 'cleanup_status',
+        testSummary: 'test_summary_json',
+        gateSummary: 'gate_summary_json',
+        logDir: 'log_dir',
         completedAt: 'completed_at',
         observedAt: 'observed_at',
       };
@@ -730,7 +772,14 @@ export function createOrchestrationStore(filename = ':memory:') {
       if (!entries.length) return this.getValidationRun(validationId);
       const sql = `UPDATE validation_runs SET ${entries.map(([k]) => `${colMap[k]}=?`).join(', ')} WHERE validation_id=?`;
       return transaction(() => {
-        db.prepare(sql).run(...entries.map(([k, v]) => (k === 'releaseEligible' ? (v ? 1 : 0) : v)), validationId);
+        db.prepare(sql).run(
+          ...entries.map(([k, v]) => (
+            k === 'releaseEligible'
+              ? (v ? 1 : 0)
+              : (k === 'testSummary' || k === 'gateSummary' ? (v ? JSON.stringify(v) : null) : v)
+          )),
+          validationId
+        );
         return mapValidation(db.prepare('SELECT * FROM validation_runs WHERE validation_id=?').get(validationId));
       });
     },
@@ -750,8 +799,8 @@ export function createOrchestrationStore(filename = ':memory:') {
     upsertValidationGate(gate) {
       return transaction(() => {
         db.prepare(`
-          INSERT INTO validation_gates(gate_run_id, validation_id, gate_id, gate_name, category, required, command_label, status, exit_code, duration_ms, started_at, completed_at, output_excerpt, output_sha256, affected_files_json, failure_class)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          INSERT INTO validation_gates(gate_run_id, validation_id, gate_id, gate_name, category, required, command_label, status, exit_code, duration_ms, started_at, completed_at, output_excerpt, output_sha256, affected_files_json, failure_class, log_path, test_summary_json, failing_assertions_json)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
           ON CONFLICT(gate_run_id) DO UPDATE SET
             status=excluded.status,
             exit_code=excluded.exit_code,
@@ -761,7 +810,10 @@ export function createOrchestrationStore(filename = ':memory:') {
             output_excerpt=excluded.output_excerpt,
             output_sha256=excluded.output_sha256,
             affected_files_json=excluded.affected_files_json,
-            failure_class=excluded.failure_class
+            failure_class=excluded.failure_class,
+            log_path=excluded.log_path,
+            test_summary_json=excluded.test_summary_json,
+            failing_assertions_json=excluded.failing_assertions_json
         `).run(
           gate.gateRunId,
           gate.validationId,
@@ -778,7 +830,10 @@ export function createOrchestrationStore(filename = ':memory:') {
           gate.outputExcerpt ?? null,
           gate.outputSha256 ?? null,
           JSON.stringify(Array.isArray(gate.affectedFiles) ? gate.affectedFiles : []),
-          gate.failureClass || null
+          gate.failureClass || null,
+          gate.logPath || null,
+          gate.testSummary ? JSON.stringify(gate.testSummary) : null,
+          JSON.stringify(Array.isArray(gate.failingAssertions) ? gate.failingAssertions : [])
         );
       });
     },

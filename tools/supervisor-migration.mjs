@@ -13,7 +13,8 @@ import {root,digest} from './installation.mjs';
 export const PREVIEW2_DIGEST='5a13d1e9889ee66845c67f7169b25d7c264c927f9a467590dd5a09ff6497f2dd';
 export const PREVIEW3_DIGEST='693e7e8ce28063289ee21ba05621c7ac0e18cc9130220d3dce3adf5d0d925f77';
 export const PREVIEW4_DIGEST='e243b1e4395b49ef4e3d24878fffe5ea975d8f8f0814d20fdb42544619368b0d';
-const prior=Object.freeze({'21.0.0-preview.4':PREVIEW4_DIGEST,'21.0.0-preview.3':PREVIEW3_DIGEST,'21.0.0-preview.2':PREVIEW2_DIGEST,'21.0.0-preview.1':'d590e6b1b697fdcaad39e1db256be1eb611d8ba815e36b3188742c781a2622a4'});
+export const RC1_DIGEST='2c0bfd633b1f5e882278b9d6258567a2137b11da0ebd897e4f60e36742e990cc';
+const prior=Object.freeze({'21.0.0-rc.1':RC1_DIGEST,'21.0.0-preview.4':PREVIEW4_DIGEST,'21.0.0-preview.3':PREVIEW3_DIGEST,'21.0.0-preview.2':PREVIEW2_DIGEST,'21.0.0-preview.1':'d590e6b1b697fdcaad39e1db256be1eb611d8ba815e36b3188742c781a2622a4'});
 export function validateMigration({record,identity,profile,root,alive,busy,now=Date.now(),currentDigest}){
  if(busy!==false||alive!==true||!record||record.root!==root||!['RUNNING','UNRESPONSIVE','STARTING'].includes(record.state)||record.stop!==0||!Number.isSafeInteger(record.beat)||Math.abs(now-record.beat)>10000)throw Error('Supervisor identity or safety check failed');
  if(!/^[a-f0-9-]{36}$/.test(record.instance)||identity?.profile!==profile||identity.instance!==record.instance||identity.digest!==record.digest||!(prior[identity.version]===record.digest||currentDigest===record.digest))throw Error('Supervisor build identity mismatch');

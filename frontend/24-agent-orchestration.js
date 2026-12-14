@@ -119,7 +119,8 @@ function v15RenderOrchestration(){
  set('v15TaskDigest',latestVal?.evidenceDigest?latestVal.evidenceDigest.slice(0,12):'—');
  const cfgTag=latestVal?.gateConfigDigest?`cfg ${latestVal.gateConfigDigest.slice(0,8)}`:'';
  const modeTag=latestVal?.executionMode==='isolated_vm'?'Isolated VM':latestVal?.executionMode==='trusted_local'?'Trusted local (not OS sandbox)':'';
- set('v15TaskObs',latestVal?`${latestVal.status}${modeTag?' · '+modeTag:''}${cfgTag?' · '+cfgTag:''} · ${latestVal.releaseEligible?'Release-eligible':'Quick dev only'}`:'No validation run yet');
+ const gateTag=latestVal?.gateSummary?.label?` · ${latestVal.gateSummary.label}`:'';
+ set('v15TaskObs',latestVal?`${latestVal.status}${gateTag}${modeTag?' · '+modeTag:''}${cfgTag?' · '+cfgTag:''} · ${latestVal.releaseEligible?'Release-eligible':'Quick dev only'}`:'No validation run yet');
 
  const trRows=v15State.transitions||[];
  set('v15TransitionCount',`${trRows.length} transitions`);
@@ -176,9 +177,20 @@ function v15RenderAll(){
  if(typeof v15RenderValidationLab==='function')v15RenderValidationLab();
 }
 
+function v15LoadRoute(){
+ if(!primaryScope||!$('v15RouteSummary'))return;
+ const t=v15Task();
+ const qs=new URLSearchParams({profileId:t?.gateProfileId||'ci-cd-studio',preference:'auto'});
+ if(t?.repoPath)qs.set('repoPath',t.repoPath);
+ get(`/api/orchestration/routing?${qs.toString()}`).then(r=>{
+  set('v15RouteSummary',`Route: ${r.selectedRoute} (${r.environments?.isolated_vm?.available?'VM ready':'VM offline'} · ${r.environments?.colab?.eligible?'Colab eligible':'Colab unavailable'})`);
+ }).catch(()=>{});
+}
+
 function v15OnViewChange(view){
  if(!primaryScope)return;
  if(['overview','orchestration','assurance','deployment'].includes(view))void v15LoadState(v15SelectedTaskId);
+ if(view==='assurance')v15LoadRoute();
  if(view==='deployment'&&typeof loadRelease==='function'&&!localLedger)void loadRelease();
  if(view==='security'){void v15LoadAudit();}
 }

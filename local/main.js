@@ -1500,7 +1500,7 @@ function bindEvents(){
  };
  async function changeHook(action){
   const msg=by('stHookMsg'), h=state.settings.hooks, stale=h.status==='mismatched';
-  const effect=action==='install'?'Automatically send clean commits to Colab at Antigravity Stop. This can consume units.':'Remove the Studio Stop hook and use manual checks.';
+  const effect=action==='install'?'Journal eligible idle workspace observations at Antigravity Stop (observation-only; never auto-allocates Colab or runs tests).':'Remove the Studio Stop hook and use manual checks.';
   if(!confirm(effect+'\n'+(stale?'Old command · '+h.command+'\n':'')+'Studio · '+h.expectedCommand))return;
   const buttons=[by('stHookInstallBtn'),by('stHookRemoveBtn')];
   buttons.forEach(b=>b.disabled=true);msg.textContent='Updating hook…';

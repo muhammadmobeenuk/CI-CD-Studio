@@ -15,7 +15,7 @@ $i=0
 foreach($folder in $folders){
  $i++
  if(!$folder -or !(Test-Path -LiteralPath $folder -PathType Container)){throw 'Missing shortcut directory'}
- $link=Join-Path $folder 'RepX Studio Command Centre.lnk'
+ $link=Join-Path $folder 'CI-CD-Studio.lnk'
  if($PSCmdlet.ShouldProcess($link,'Connect to verified Studio supervisor')){
   if(Test-Path -LiteralPath $link){
    New-Item -ItemType Directory -Path $backup -Force | Out-Null
@@ -30,6 +30,8 @@ foreach($folder in $folders){
   $shortcut.Arguments='"'+$entry+'" start primary'
   if($i -lt 3){$shortcut.Arguments+=' --open'}
   $shortcut.IconLocation=$node+',0'
+  $shortcut.WindowStyle=7
+  $shortcut.Description='CI-CD-Studio Local Dashboard & Orchestration'
   $shortcut.Save()
   $actual=$sh.CreateShortcut($link)
   if($actual.Arguments -ne $shortcut.Arguments -or $actual.TargetPath -ne $node){throw 'Shortcut mismatch'}

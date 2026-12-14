@@ -20,7 +20,11 @@ import {PRIMARY,validRepository,loadWorkspaces,workspaceHistoryPath} from './wor
 import {createOrchestrationStore} from './orchestration-store.mjs';
 import {applyTransition,TASK_STATES} from './state-machine.mjs';
 import {createAntigravityAdapter} from './antigravity-adapter.mjs';
-import {createValidationEngine} from './validation-engine.mjs';
+import { createValidationEngine, parseCanonicalGitHubRemote, summarizeGates } from './validation-engine.mjs';
+import { evaluateExecutionRoute } from './centre/execution-router.mjs';
+import { profileLayout } from './autopilot/profile-layout.mjs';
+import { readState } from './autopilot/state-io.mjs';
+import { getBudgetSummary } from './autopilot/budget.mjs';
 import {sanitizeLog,redactSecrets} from './redact.mjs';
 export {sanitizeLog,redactSecrets};
 const exec=promisify(execFile);
@@ -215,6 +219,43 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
      }
      return conn;
     };
+    const assertRepoProfileIdentity=async(repoPath,matchedProfile)=>{
+     if(!matchedProfile?.repository||matchedProfile.allowLocalOnlyRepo)return;
+     if(!['repx-ai','repx-ai-quick','ci-cd-studio'].includes(matchedProfile.id))return;
+     const safeDir=path.resolve(repoPath).replace(/\\/g,'/');
+     let remote='';
+     try{
+      const {stdout}=await exec('git',['-c',`safe.directory=${safeDir}`,'-C',repoPath,'remote','get-url','origin'],{timeout:5000,windowsHide:true});
+      remote=stdout.trim();
+     }catch{}
+     if(remote){
+      const parsed=parseCanonicalGitHubRemote(remote);
+      if(!parsed||parsed.fullName.toLowerCase()!==matchedProfile.repository.toLowerCase()){
+       throw Object.assign(Error(`Repository at ${repoPath} (${parsed?parsed.fullName:remote}) does not match gate profile "${matchedProfile.id}" (${matchedProfile.repository})`),{safe:true,status:409});
+      }
+     }
+    };
+    const recommendedNextActionFor=(task,latestVal)=>{
+     if(!task)return 'Create or bind an engineering task first.';
+     switch(task.state){
+      case 'IDLE':return 'Begin implementation or run handoff when a clean commit is ready.';
+      case 'IMPLEMENTING':
+      case 'REPAIRING':return 'Commit changes cleanly and run handoff before validation.';
+      case 'HANDOFF':return 'Submit validation for the exact bound commit.';
+      case 'VALIDATING':return 'Validation is running; inspect progress or wait for completion.';
+      case 'AWAITING_APPROVAL':return latestVal?.releaseEligible?'Review passing evidence and approve local revision.':'Passing quick check only; rebind to release profile for approval.';
+      case 'APPROVED':return 'Authorize remote delivery when ready for manual GitHub push/PR.';
+      case 'DELIVERY_AUTHORIZED':return 'Execute manual GitHub push/PR and confirm delivery reference.';
+      case 'FAILED':
+      case 'TIMED_OUT':
+      case 'BLOCKED':return 'Inspect failing assertions, fix the cause on a new commit, rebind and revalidate (or authorize repair).';
+      case 'EVIDENCE_STALE':return 'Rebind task to current clean HEAD and revalidate.';
+      case 'RECOVERY_REQUIRED':return 'Inspect process/git state and reconcile recovery before continuing.';
+      case 'CANCELLED':return 'Task cancelled; create a new task or rebind if resuming work.';
+      case 'COMPLETE':return 'Task complete.';
+      default:return 'Inspect task state.';
+     }
+    };
     try{
      if(req.method==='GET'&&pathname==='/api/validation/profiles'){
       return send(200,{profiles:validationEngine.listProfiles(),profileErrors:validationEngine.listProfileErrors(),observedAt:timestamp(now())});
@@ -223,22 +264,62 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       const limit=Math.min(500,Math.max(1,Number(urlObj.searchParams.get('limit')||100)));
       return send(200,{audit:orchestration.listAudit(limit),observedAt:timestamp(now())});
      }
+     if(req.method==='GET'&&pathname==='/api/orchestration/routing'){
+      const repoPathParam=urlObj.searchParams.get('repoPath')?path.resolve(urlObj.searchParams.get('repoPath')):null;
+      const profileParam=urlObj.searchParams.get('profileId')||'ci-cd-studio';
+      const prefParam=urlObj.searchParams.get('preference')||'auto';
+      const authRemote=urlObj.searchParams.get('authorizedRemote')==='1';
+      const profiles=validationEngine.listProfiles();
+      const prof=profiles.find(p=>p.id===profileParam);
+      const repoName=urlObj.searchParams.get('repository')||prof?.repository||repository;
+      const [hostLoad,vmProbe]=await Promise.all([sampleLoad().catch(()=>null),validationEngine.probeIsolatedVm().catch(()=>({available:false,reason:'VM probe unavailable'}))]);
+      const autoHome=profileLayout('primary').home;
+      const cfg=readState(path.join(autoHome,'config.json'),{})||{};
+      const conn=readState(path.join(autoHome,'connection.json'),null);
+      const budgetSummary=getBudgetSummary(cfg,{homeDir:autoHome});
+      const colabStatus={connected:Boolean(cfg?.enabled&&existsSync(path.join(autoHome,'account.json'))),shapes:Array.isArray(conn?.shapes)?conn.shapes:[],reason:cfg?.enabled?'':'Colab automation not enabled'};
+      return send(200,{...evaluateExecutionRoute({repoPath:repoPathParam,repository:repoName,profileId:profileParam,preference:prefParam,hostLoad,activeLocalRuns:validationEngine.activeValidationIds().length,vmProbe,colabStatus,budgetSummary,authorizedRemote:authRemote}),observedAt:timestamp(now())});
+     }
+     const logMatch=pathname.match(/^\/api\/orchestration\/validation\/(val-[a-z0-9-]+)\/log\/([a-z0-9_-]+)$/i);
+     if(req.method==='GET'&&logMatch){
+      if(!dataDir)return send(404,{error:'Persistent log directory unavailable'});
+      const [,vid,gid]=logMatch;
+      const val=orchestration.getValidationRun(vid);
+      if(!val)return send(404,{error:'Validation run not found'});
+      const gate=val.gates?.find(g=>g.gateId===gid);
+      const logRoot=path.resolve(dataDir,'validation-logs',vid);
+      const targetFile=path.resolve(logRoot,`${gid}.log`);
+      if(!targetFile.startsWith(logRoot+path.sep)||!existsSync(targetFile))return send(404,{error:'Full redacted log not found for this gate'});
+      const rawText=readFileSync(targetFile,'utf8');
+      const maxChars=2*1024*1024;
+      const text=rawText.length>maxChars?rawText.slice(-maxChars):rawText;
+      return send(200,{validationId:vid,gateId:gid,truncated:rawText.length>maxChars,bytes:Buffer.byteLength(rawText,'utf8'),text:redactSecrets(text),outputSha256:gate?.outputSha256||null});
+     }
      if(req.method==='GET'&&pathname==='/api/orchestration/state'){
       const tasks=orchestration.listTasks(50);
-      const selectedTaskId=urlObj.searchParams.get('taskId')||tasks[0]?.taskId||null;
+      const priority={VALIDATING:0,RECOVERY_REQUIRED:1,HANDOFF:2,REPAIRING:3,IMPLEMENTING:4,AWAITING_APPROVAL:5,FAILED:6,TIMED_OUT:7,BLOCKED:8,EVIDENCE_STALE:9,APPROVED:10,DELIVERY_AUTHORIZED:11,REPAIR_AUTHORIZED:12,IDLE:13,COMPLETE:14,CANCELLED:15};
+      const activeTask=tasks.slice().sort((a,b)=>(priority[a.state]??99)-(priority[b.state]??99)||Date.parse(b.updatedAt)-Date.parse(a.updatedAt))[0]||null;
+      const requestedTaskId=urlObj.searchParams.get('taskId');
+      const selectedTaskId=(requestedTaskId&&tasks.some(t=>t.taskId===requestedTaskId))?requestedTaskId:(activeTask?.taskId||tasks[0]?.taskId||null);
+      const selectedTask=tasks.find(t=>t.taskId===selectedTaskId)||null;
       const transitions=selectedTaskId?orchestration.listTransitions(selectedTaskId,100):orchestration.listTransitions(null,50);
       const attempts=selectedTaskId?orchestration.listAttempts(selectedTaskId):[];
+      const enrichVal=v=>v?{...v,gateSummary:v.gateSummary||summarizeGates(v.gates)}:v;
+      const validations=orchestration.listValidationRuns(selectedTaskId,20).map(enrichVal);
+      const allValidations=orchestration.listValidationRuns(null,25).map(enrichVal);
       return send(200,{
        token:orchestrationToken,
        states:TASK_STATES,
        tasks,
        selectedTaskId,
+       activeTask,
+       recommendedNextAction:recommendedNextActionFor(selectedTask,validations[0]||null),
        attempts,
        transitions,
        connections:orchestration.listConnections(),
        capabilities:antigravity.getCapabilitiesSnapshot(),
-       validations:orchestration.listValidationRuns(selectedTaskId,20),
-       allValidations:orchestration.listValidationRuns(null,25),
+       validations,
+       allValidations,
        activeValidationIds:validationEngine.activeValidationIds(),
        activeValidationDiagnostics:validationEngine.getActiveDiagnostics(),
        repairPackages:orchestration.listRepairPackages(selectedTaskId,20),
@@ -290,6 +371,7 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       if(matchedProfile?.repository&&!matchedProfile.allowLocalOnlyRepo&&taskRepo.toLowerCase()!==matchedProfile.repository.toLowerCase()){
        return send(409,{error:`Gate profile "${matchedProfile.id}" is bound to repository "${matchedProfile.repository}", not "${taskRepo}"`});
       }
+      await assertRepoProfileIdentity(repoPath,matchedProfile);
       if(b.connectionId){assertConnectionOwnership({repoPath},b.connectionId);}
       const maxRepairs=Number.isSafeInteger(b.maxRepairs)&&b.maxRepairs>=1&&b.maxRepairs<=10?b.maxRepairs:3;
       const taskId=`task-${randomUUID().slice(0,12)}`;
@@ -352,6 +434,7 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       if(nextMatchedProfile.repository&&!nextMatchedProfile.allowLocalOnlyRepo&&nextRepo.toLowerCase()!==nextMatchedProfile.repository.toLowerCase()){
        return send(409,{error:`Gate profile "${nextMatchedProfile.id}" is bound to repository "${nextMatchedProfile.repository}", not "${nextRepo}"`});
       }
+      await assertRepoProfileIdentity(nextRepoPath,nextMatchedProfile);
       const rebindReason=b.reason||`Explicit task rebind (${nextProfileId}, ${nextBranch}@${nextSha.slice(0,12)})`;
       orchestration.invalidateApprovalsForTask(task.taskId,rebindReason,'human_operator');
       orchestration.invalidateValidationsForTask(task.taskId,rebindReason);
@@ -403,6 +486,10 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       const b=await readJson(8192);
       const task=orchestration.getTask(b.taskId);
       if(!task)return send(404,{error:'Task not found'});
+      if(task.state==='VALIDATING'){
+       const activeDiag=validationEngine.getActiveDiagnostics().find(d=>d.taskId===task.taskId);
+       return send(409,{error:`Validation is already running for task ${task.taskId}`,classification:'RUNNING_VALIDATION',activeValidationId:activeDiag?.validationId||null});
+      }
       if(!['HANDOFF','FAILED','EVIDENCE_STALE','TIMED_OUT','RECOVERY_REQUIRED'].includes(task.state)){
        return send(409,{error:`Task must be in HANDOFF, FAILED, EVIDENCE_STALE, TIMED_OUT, or RECOVERY_REQUIRED before validation (current: ${task.state})`});
       }
@@ -410,6 +497,16 @@ export function createMonitor({port=8787,request=github,now=Date.now,controls=fa
       if(b.branch&&b.branch!==task.branch)return send(409,{error:'Validation cannot override task branch without /api/orchestration/rebind'});
       if(b.commitSha&&b.commitSha!==task.currentSha)return send(409,{error:'Validation cannot override task commitSha without /api/orchestration/rebind'});
       if(b.profileId&&b.profileId!==task.gateProfileId)return send(409,{error:'Validation cannot override task gateProfileId without /api/orchestration/rebind'});
+      if(b.force!==true&&task.state!=='EVIDENCE_STALE'){
+       const latestVal=orchestration.listValidationRuns(task.taskId,1)[0];
+       const prof=validationEngine.listProfiles().find(p=>p.id===task.gateProfileId);
+       if(latestVal&&latestVal.status==='PASS'&&latestVal.commitSha===task.currentSha&&(!prof?.gateConfigDigest||latestVal.gateConfigDigest===prof.gateConfigDigest)){
+        const fresh=await validationEngine.verifyEvidenceFreshness({taskId:task.taskId,validationId:latestVal.validationId}).catch(()=>({fresh:false}));
+        if(fresh.fresh){
+         return send(409,{error:`Fresh passing validation ${latestVal.validationId} already exists for commit ${task.currentSha.slice(0,12)}; pass force=true to re-run.`,classification:'COMPLETED_VALIDATION',validationId:latestVal.validationId});
+        }
+       }
+      }
       let resolveStarted;
       const startedPromise=new Promise(r=>{resolveStarted=r;});
       const runPromise=validationEngine.runValidation({taskId:task.taskId,attemptId:task.currentAttemptId,repoPath:task.repoPath,repository:task.repository,branch:task.branch,commitSha:task.currentSha,profileId:task.gateProfileId,executionMode:b.executionMode||'auto',trustedLocalExecution:b.trustedLocalExecution===true,onStarted:resolveStarted,actor:'human_operator'});
@@ -717,8 +814,14 @@ if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.ur
  const historyPath=workspaceHistoryPath(repository,defaultHistoryPath(dataDir));
  const server=createMonitor({port,repository,workspaces:profiles,controls:process.argv.includes('--controls'),reviewedReruns:process.argv.includes('--reviewed-reruns'),releaseDirectory:deliveryDir,historyPath,dataDir,instanceId,studioDir,legacyDeliveryPending,background:!process.argv.includes('--no-background'),deploymentEnabled:process.argv.includes('--deployment')});
  server.on('error',e=>{console.error(e.code==='EADDRINUSE'?`Port ${port} is in use. Close the previous monitor.`:'Cannot start local monitor.');process.exitCode=1;});
- server.listen(port,HOST,()=>{console.log(`RepX DevOps Studio V${RELEASE_VERSION}: http://127.0.0.1:${port} (${repository})\nLocal monitor. Close this terminal to stop monitoring.`);if(process.argv.includes('--open')&&process.platform==='win32')execFile('rundll32.exe',['url.dll,FileProtocolHandler',`http://127.0.0.1:${port}`],{windowsHide:true},()=>{});});
- const shutdown=()=>{server.closeAllConnections();server.close(()=>process.exit(0));};
+ server.listen(port,HOST,()=>{console.log(`CI-CD-Studio V${RELEASE_VERSION}: http://127.0.0.1:${port} (${repository})\nLocal monitor. Close this terminal to stop monitoring.`);if(process.argv.includes('--open')&&process.platform==='win32')execFile('rundll32.exe',['url.dll,FileProtocolHandler',`http://127.0.0.1:${port}`],{windowsHide:true},()=>{});});
+ let shuttingDown=false;
+ const shutdown=()=>{if(shuttingDown)return;shuttingDown=true;server.closeAllConnections();server.close(()=>process.exit(0));};
+ if(process.argv.includes('--supervised')){
+  if(!process.send){console.error('Supervisor IPC required.');process.exit(1);}
+  process.on('message',m=>{if(m?.type==='studio-dashboard-stop')shutdown();});
+  process.on('disconnect',()=>shutdown());
+ }
  process.on('SIGINT',shutdown);
  process.on('SIGTERM',shutdown);
 }

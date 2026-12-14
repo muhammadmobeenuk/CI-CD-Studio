@@ -12,7 +12,7 @@ $desktopRoot = if ($env:STUDIO_DESKTOP_DIR) { $env:STUDIO_DESKTOP_DIR } else { [
 if ([string]::IsNullOrWhiteSpace($desktopRoot) -and $env:USERPROFILE) {
   $desktopRoot = Join-Path $env:USERPROFILE 'Desktop'
 }
-$desktop = if ($desktopRoot) { Join-Path $desktopRoot 'RepX Studio Cloud.lnk' } else { '' }
+$desktop = if ($desktopRoot) { Join-Path $desktopRoot 'CI-CD-Studio.lnk' } else { '' }
 
 $key = if ($env:STUDIO_UNINSTALL_KEY) { $env:STUDIO_UNINSTALL_KEY } else { 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\RepXStudioCloud' }
 $runKey = if ($env:STUDIO_RUN_KEY) { $env:STUDIO_RUN_KEY } else { 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' }
@@ -77,11 +77,12 @@ function Write-StudioShortcuts {
       $link.Arguments = if ($managed) { "`"$serverJs`" start primary --open" } else { "`"$serverJs`" --open" }
       $link.WindowStyle = 7
       $link.IconLocation = "$node,0"
-      $link.Description = 'RepX Studio Cloud Local Dashboard'
+      $link.Description = 'CI-CD-Studio Local Dashboard & Orchestration'
     }
     $link.Save()
   }
   Copy-Item -LiteralPath (Join-Path $menu 'RepX Studio Cloud.lnk') -Destination $desktop -Force
+  Copy-Item -LiteralPath (Join-Path $menu 'RepX Studio Cloud.lnk') -Destination (Join-Path $desktopRoot 'RepX Studio Cloud.lnk') -Force -ErrorAction SilentlyContinue
 }
 
 function Write-StudioRegistry {
@@ -210,7 +211,7 @@ switch ($env:STUDIO_ACTION) {
     if (($menu -and (Test-Path -LiteralPath $menu)) -or ($desktop -and (Test-Path -LiteralPath $desktop)) -or (-not $skipRegistry -and (Test-Path -LiteralPath $key))) {
       throw 'Studio shortcut or registration already exists.'
     }
-    Confirm-StudioAction "Install RepX Studio Cloud ($($env:STUDIO_VERSION)) for this Windows user?`n`n$dest`n`nAdds Desktop and Start menu shortcuts pointing to signed Node/PowerShell. Google and Antigravity remain disconnected until setup."
+    Confirm-StudioAction "Install CI-CD-Studio ($($env:STUDIO_VERSION)) for this Windows user?`n`n$dest`n`nAdds Desktop and Start menu shortcuts pointing to signed Node/PowerShell. Google and Antigravity remain disconnected until setup."
   }
   'confirmUpgrade' {
     $prevLabel = if ($env:STUDIO_PREV_VERSION) { $env:STUDIO_PREV_VERSION } else { 'existing install' }
@@ -306,6 +307,7 @@ switch ($env:STUDIO_ACTION) {
       }
     }
     if ($desktop) { Remove-Item -LiteralPath $desktop -ErrorAction SilentlyContinue }
+    if ($desktopRoot) { Remove-Item -LiteralPath (Join-Path $desktopRoot 'RepX Studio Cloud.lnk') -ErrorAction SilentlyContinue }
     if (-not $skipRegistry) {
       Remove-Item -LiteralPath $key -ErrorAction SilentlyContinue
       $existing = Get-ItemProperty -Path $runKey -Name $runName -ErrorAction SilentlyContinue

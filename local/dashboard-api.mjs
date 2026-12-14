@@ -36,6 +36,7 @@ import { RELEASE_VERSION } from '../release-info.mjs';
 import { sample as defaultSampleLoad } from '../scheduler/engine.mjs';
 import { verifyRelease } from '../tools/verify-release.mjs';
 import { STAGED_SEQUENCE } from '../colab/cloud.mjs';
+import { evaluateExecutionRoute } from '../centre/execution-router.mjs';
 
 export const MAX_JSON_BODY_BYTES = 64 * 1024;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -982,6 +983,29 @@ export function createDashboardApiHandler(deps = {}) {
       }
       if (req.method === 'GET' && pathname === '/api/autopilot/settings') {
         send(200, await buildSettingsPayload());
+        return true;
+      }
+      if (req.method === 'GET' && pathname === '/api/autopilot/routing') {
+        const st = api.status();
+        const auth = summarizeAuth(st, api);
+        const budgetSummary = formatBudgetForUi(st.budget, st);
+        const hostLoad = await api.sampleLoad().catch(() => null);
+        const pref = urlObj.searchParams.get('preference') || 'auto';
+        const prof = urlObj.searchParams.get('profileId') || 'repx-ai';
+        const authRemote = urlObj.searchParams.get('authorizedRemote') === '1';
+        const route = evaluateExecutionRoute({
+          repoPath: st.repo || null,
+          repository: 'muhammadmobeenuk/RepX-AI',
+          profileId: prof,
+          preference: pref,
+          hostLoad,
+          activeLocalRuns: st.active ? 1 : 0,
+          vmProbe: null,
+          colabStatus: { connected: auth.status === 'connected', shapes: auth.shapes || [], reason: auth.message },
+          budgetSummary: { estimatedRemainingDaily: budgetSummary.dailyRemaining, estimatedRemainingAllowance: budgetSummary.remainingAllocation },
+          authorizedRemote: authRemote,
+        });
+        send(200, sanitizePayload({ ok: true, ...route }));
         return true;
       }
 

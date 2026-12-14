@@ -4,7 +4,7 @@ import os from 'node:os';
 
 function defaultDataDir() {
   if (process.env.REPX_DATA_DIR) return path.resolve(process.env.REPX_DATA_DIR);
-  return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'RepX-CI-Studio-v17');
+  return path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'CI-CD-Studio-RC1-Orchestration');
 }
 
 function redactBasic(value) {
@@ -36,7 +36,7 @@ async function main() {
   }
 
   const okOut = responseForEvent(payload?.hookEventName);
-  const port = Number(process.env.REPX_STUDIO_PORT || 8787);
+  const port = Number(process.env.REPX_STUDIO_PORT || 8798);
   const dataDir = defaultDataDir();
   const tokenPath = process.env.REPX_BRIDGE_TOKEN_FILE || path.join(dataDir, 'agent-bridge-token');
 
