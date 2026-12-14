@@ -12,7 +12,7 @@ import { profileLayout, PROFILE_PORTS } from '../autopilot/profile-layout.mjs';
 import { profileBusy } from '../autopilot/admission.mjs';
 import { lifecycleStatus } from '../local/lifecycle.mjs';
 const root=realpathSync(fileURLToPath(new URL('../',import.meta.url)));
-const oldDigest='693e7e8ce28063289ee21ba05621c7ac0e18cc9130220d3dce3adf5d0d925f77';
+const oldDigest='e243b1e4395b49ef4e3d24878fffe5ea975d8f8f0814d20fdb42544619368b0d';
 const manifest='RELEASE-MANIFEST.json', sha=b=>createHash('sha256').update(b).digest('hex');
 const inside=(parent,child)=>{const r=relative(parent,child);return !r||(!isAbsolute(r)&&r!=='..'&&!r.startsWith('..'+sep))};
 function checkedPath(base,name){
@@ -84,14 +84,14 @@ export async function upgradeCheckout(target){
  target=realpathSync(target);ensureTarget(target);await verifyRelease(root);
  return locked(async marker=>{
   if(existsSync(marker))throw Error('Interrupted upgrade exists. Use status or rollback.');
-  if(digest(bytes(target,manifest))!==oldDigest)throw Error('Target is not the exact verified V21 Preview 3 baseline. No changes made.');
+  if(digest(bytes(target,manifest))!==oldDigest)throw Error('Target is not the exact verified V21 Consolidated Preview 4 baseline. No changes made.');
   inspectScripts(root);const old=entries(target),next=entries(root);runAt(target,['tools/verify-release.mjs']);
   await ensureIdle({stopOld:true,target});
   const backup=join(dirname(target),'Studio-upgrade-backup-'+randomUUID());mkdirSync(backup,{mode:0o700});const before=join(backup,'before'),after=join(backup,'after');mkdirSync(before);mkdirSync(after);
   copyChecked(target,before,old);copyChecked(root,after,next);entries(before);entries(after);await ensureIdle();
   const journal={schema:1,target,backup,oldDigest,newDigest:next.get(manifest),state:'APPLYING',at:new Date().toISOString()};
   writeState(join(backup,'transaction.json'),journal);writeState(marker,journal);console.log('Recovery backup: '+backup);
-  try{reconcileFiles(target,before,after,'apply');await ensureIdle();runAt(target,['tools/verify-release.mjs']);runAt(target,['tools/build-frontend.mjs','--check']);writeState(join(backup,'transaction.json'),{...journal,state:'APPLIED'});unlinkSync(marker);return {ok:true,backup,version:'21.0.0-preview.4',restart:'manual after tests'}}
+  try{reconcileFiles(target,before,after,'apply');await ensureIdle();runAt(target,['tools/verify-release.mjs']);runAt(target,['tools/build-frontend.mjs','--check']);writeState(join(backup,'transaction.json'),{...journal,state:'APPLIED'});unlinkSync(marker);return {ok:true,backup,version:'21.0.0-rc.1',restart:'manual after tests'}}
   catch(e){try{await ensureIdle();reconcileFiles(target,before,after,'rollback');runAt(target,['tools/verify-release.mjs']);writeState(join(backup,'transaction.json'),{...journal,state:'ROLLED_BACK'});unlinkSync(marker)}catch{throw Error('Upgrade interrupted; rollback not confirmed. Preserve backup and marker. '+backup)}throw Error('Upgrade reverted: '+e.message)}
  });
 }

@@ -7,7 +7,7 @@ import {execFileSync} from 'node:child_process';
 import {profileLayout} from '../autopilot/profile-layout.mjs';
 import {readState} from '../autopilot/state-io.mjs';
 import {verifyRelease} from './verify-release.mjs';
-import {prerequisites,accept,root,freshInstall,inspectScripts,progress,classifyInstallError,digest,saveAcceptance,acceptanceReceipt,scriptReview,scriptToken,prepareReviewedScripts} from './installation.mjs';
+import {prerequisites,accept,root,freshInstall,inspectScripts,progress,classifyInstallError,digest,saveAcceptance,acceptanceReceipt,scriptReview,scriptToken,prepareReviewedScripts,verifyInstalled} from './installation.mjs';
 import {upgradeCheckout,rollbackCheckout,inspectTarget} from './checkout-upgrade.mjs';
 const home=profileLayout('primary').home;
 const say=(step,text,data)=>progress(home,step,text,data);
@@ -15,7 +15,7 @@ const terminal=createInterface({input:process.stdin,output:process.stdout});
 const ask=async q=>(await terminal.question(q+' ')).trim().replace(/^"(.*)"$/,'$1');
 const print=v=>console.log(JSON.stringify(v,null,2));
 async function prepare(dir){
- await verifyRelease(dir);
+ await verifyInstalled(dir);
  const review=scriptReview(dir);print({folder:dir,...review});
  if(!review.marked?.length)return inspectScripts(dir);
  const manifest=JSON.parse(readFileSync(join(dir,'RELEASE-MANIFEST.json'),'utf8'));
@@ -69,7 +69,7 @@ async function wizard(){
  if(mode==='complete'&&target!==root)throw Error('Run complete from the installed checkout');
  // An already-copied exact release has no safe previous application snapshot to reconstruct.
  if(mode==='upgrade'&&existsSync(target)&&digest(target)===digest(root)){
- await verifyRelease(target);
+ await verifyInstalled(target);
  console.log('Destination already contains this exact release. Resuming acceptance in destination; no new backup or file replacement.');
  terminal.close();execFileSync(process.execPath,['tools/setup.mjs','complete'],{cwd:target,stdio:'inherit'});return;
  }

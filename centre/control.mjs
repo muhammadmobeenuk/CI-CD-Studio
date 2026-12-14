@@ -8,7 +8,8 @@ import {readExecutionJournal} from '../autopilot/execution-journal.mjs';
 import {inspectReliability} from '../autopilot/reliability.mjs';
 import {getBudgetSummary} from '../autopilot/budget.mjs';
 import {store,atomic,record,integrity} from './store.mjs';
-import {git,identify,ensure,project} from './projects.mjs';
+import {git,identify,ensure,project,inspect} from './projects.mjs';
+import {evidenceReview,gateIdentity} from './assurance.mjs';
 import {recovery,hash} from './intelligence.mjs';
 
 export function review(home,{includeIdentity=false}={}){
@@ -34,7 +35,7 @@ export function capture(home){
  }));
 }
 export function handoff(home,id,runId,taskId){
- const p=project(home,id),rev=identify(p.root);
+ const p=project(home,id),rev=inspect(p);
  ensure(rev.clean,'Dirty checkout');
  return store(home,db=>atomic(db,()=>{
  integrity(db);
@@ -48,8 +49,9 @@ export function handoff(home,id,runId,taskId){
  ensure(previous||!db.prepare("SELECT 1 FROM tasks WHERE project=? AND state='AWAITING_REVIEW'").get(id),'Use existing task ID');
  const seen=db.prepare("SELECT 1 FROM audit WHERE kind='HANDOFF' AND json_extract(body,'$.project')=? AND json_extract(body,'$.fingerprint')=? AND at>?").get(id,stage?.fingerprint||'',Date.now()-86400000);
  const attempts=previous?.attempts||0;
- const state=run.state==='PASS'&&run.scope==='local'?'VERIFIED_LOCAL':
- run.state==='FAIL'&&['CODE','TYPE'].includes(stage?.failure)&&!seen&&attempts<2?'AWAITING_REVIEW':'HUMAN_REVIEW';
+ const prefix=run.route==='LOCAL'&&run.scope==='local'&&run.planDigest===gateIdentity(rev)&&Array.isArray(run.stages)&&run.stages.length>0&&run.stages.length<=rev.gates.length&&run.stages.every((s,i)=>s.id===rev.gates[i].id&&(i===run.stages.length-1?s.state==='FAIL'&&Number.isInteger(s.code)&&s.code!==0:s.state==='PASS'&&s.code===0));
+ const state=evidenceReview(rev,run).ok?'VERIFIED_LOCAL':
+ run.state==='FAIL'&&prefix&&['CODE','TYPE'].includes(stage?.failure)&&!seen&&attempts<2?'AWAITING_REVIEW':'HUMAN_REVIEW';
  const detail={task,project:id,sha:rev.sha,state,runId,attempts:attempts+Number(state==='AWAITING_REVIEW'),fingerprint:stage?.fingerprint||null};
  db.prepare('INSERT OR REPLACE INTO tasks VALUES(?,?,?,?,?,?,?)').run(task,id,rev.sha,state,detail.attempts,runId,Date.now());
  record(db,'HANDOFF',detail);

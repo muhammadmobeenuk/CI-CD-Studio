@@ -73,7 +73,7 @@ function runGate(g,root,workers,signal){
  for(const stream of [child.stdout,child.stderr])stream.on('data',b=>tail=(tail+b.toString()).slice(-8192));
  function abort(){if(stop)return;stop=signal.aborted?'CANCELLED':'TIMEOUT';termination=killProcessTree(child.pid)}
  const timer=setTimeout(abort,900000);
- signal.addEventListener('abort',abort,{once:true});
+ signal.addEventListener('abort',abort,{once:true});if(signal.aborted)abort();
  child.on('error',()=>{spawnError=true});
  child.on('close',async code=>{
  clearTimeout(timer);signal.removeEventListener('abort',abort);
@@ -96,6 +96,7 @@ export async function run(home,id,expected,{focused=false,signal=new AbortContro
  ensure(info.sha===expected&&info.clean,'Select the exact clean revision');
  ensure(!resources.constrained&&resources.workers,'Insufficient local resources');
  ensure(info.gates.some(g=>['node-tests','test'].includes(g.id)),'No supported test gate');
+ ensure(info.gates.every(g=>!g.linux||process.platform==='linux'),'Mandatory Linux gate requires a verified adapter');
  const gates=focused?[info.gates[0],{id:'focused',args:['--test',...info.affected]}]:info.gates;
  ensure(!focused||info.affected.length,'No exact focused match. Run full local checks.');
  const row={id:run,at,project:id,sha:expected,planDigest:gateIdentity(info),scope:focused?'focused':'local',route:'LOCAL',state:'INCOMPLETE',stages:[],memory:resources.memory,load:resources.load};

@@ -10,6 +10,8 @@ import {profileLayout} from '../autopilot/profile-layout.mjs';
 import {RELEASE_VERSION} from '../release-info.mjs';
 export const root=realpathSync(fileURLToPath(new URL('../',import.meta.url)));
 export const digest=dir=>createHash('sha256').update(readFileSync(join(dir,'RELEASE-MANIFEST.json'))).digest('hex');
+// Explicit installed destination; package staging continues to use strict default verification.
+export const verifyInstalled=dir=>verifyRelease(dir,{installedDigest:digest(root)});
 export const installationFile=home=>join(home,'installation-progress.json');
 export const progressStates=['Inspect','Prepare','Migrate','Validate','Ready','Blocked','Restored'];
 export function progress(home,step,detail,extra={}){
@@ -100,14 +102,14 @@ export function scriptToken(manifest,review){
  return createHash('sha256').update(JSON.stringify([manifest,review.policy,[...review.marked].sort()])).digest('hex');
 }
 export async function prepareReviewedScripts(dir,token){
- await verifyRelease(dir);
+ await verifyInstalled(dir);
  const manifest=JSON.parse(readFileSync(join(dir,'RELEASE-MANIFEST.json'),'utf8')),review=scriptReview(dir);
  if(process.platform!=='win32'||token!==scriptToken(manifest,review))throw Error('Script review changed; inspect again');
  if(review.marked.length){
  const encoded=Buffer.from(JSON.stringify(review.marked),'utf8').toString('base64');
  ps(dir,`$ErrorActionPreference='Stop'; $paths=ConvertFrom-Json ([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${encoded}'))); foreach($p in $paths){Unblock-File -LiteralPath $p -ErrorAction Stop}`);
  }
- await verifyRelease(dir);return inspectScripts(dir);
+ await verifyInstalled(dir);return inspectScripts(dir);
 }
 export function prerequisites(){
  if(Number(process.versions.node.split('.')[0])<24)throw Error('Node.js 24 or newer required');
@@ -131,7 +133,7 @@ export function testSummary(out,expected){
 export async function accept(dir,{full=true,browser=true,notify=()=>{}}={}){
  const checks=[];
  const add=(name,ok,details={})=>{checks.push({name,ok,...details});notify(checks.slice())};
- await verifyRelease(dir);add('integrity',true);
+ await verifyInstalled(dir);add('integrity',true);
  const exec=(exe,args)=>spawnSync(exe,args,{cwd:dir,encoding:'utf8',timeout:600000,maxBuffer:32*1024**2,windowsHide:true});
  const frontend=exec(process.execPath,['tools/build-frontend.mjs','--check']);
  add('frontend',frontend.status===0);

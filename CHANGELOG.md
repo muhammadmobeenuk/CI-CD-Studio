@@ -301,3 +301,11 @@ Interactive local operation graph, revision comparison, journal distribution and
 - Exact Preview 3 migration and rollback baseline; no forced process kills.
 - Local plan identity and evidence review; advisory dependency-aware routing; gate latency intelligence; observed recovery timeline; cache prune precheck.
 - Live remote reattachment, automated hybrid execution and live Antigravity remain outstanding. See docs/CONSOLIDATED-SCOPE.md.
+
+## 21.0.0-rc.1 — local engineering candidate
+- Verify exact installed Git checkout from external installer without relaxing strict staging.
+- Native migration from accepted Preview 4 and exact application-file rollback.
+- Explicit single-use IDE idle receipt to local verification, with durable claim and result audit.
+- Handoff requires exact full local gate evidence; focused and legacy runs cannot qualify.
+- Guard against abort registration race and unsupported Linux-only gates.
+- 11 additional tests. This is not production certification.

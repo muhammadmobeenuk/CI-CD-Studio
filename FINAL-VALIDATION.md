@@ -1,16 +1,16 @@
-# V21.0.0-preview.4 — engineering verification
+# V21.0.0-rc.1 — engineering verification
 
-## Baseline
-Exact V21.0.0-preview.3 ZIP (manifest SHA-256 693e7e8ce28063289ee21ba05621c7ac0e18cc9130220d3dce3adf5d0d925f77). Its Windows 462/462 tests, 90/90 browser layouts and local operational acceptance are prior-version evidence supplied by the operator; not credited to Preview 4.
+Baseline: exact V21.0.0-preview.4 full archive (user-reported Windows acceptance 481/481, browser 90/90 and live doctor 10/10). Prior acceptance is not RC1 acceptance.
 
-## Executed for Preview 4
-- Linux Node.js 22.16.0 full regression: 481 tests, 477 passed, 0 failed, 4 skipped (Windows-only), 0 cancelled and 0 todo, exit 0. Runtime 43.663 seconds. First full run found a stale release title; fixed it and reran the full suite.
-- 19 new tests passed; existing 30-view DOM harness passed in the regression. The source/frontend consistency check passed.
-- Actual isolated Linux controlled upgrade: start the original Preview 3 supervisor, apply the new release, verify all 376 shipped files, start the new supervisor and confirm MATCH, stop cleanly, restore the verified backup, verify all 373 original files, start Preview 3 with MATCH, then stop.
-- Actual isolated Linux post-replacement recovery: started Preview 3, replaced only the fixture's application bytes with Preview 4, obtained exact known-version migration review token, confirmed native migration, verified no blockers, started Preview 4 with MATCH, then stopped cleanly. This exercises the native migration engine, not a Windows interactive prompt.
-- No real profile state, paid services, Google credentials, Colab allocation, GitHub write, merge or deployment used.
+## Actual checks in the development environment
 
-## Required on Windows before acceptance
-Use Node 24+, the managed isolated Python/Playwright 1.66.0 environment and Edge. Require all 481 tests to pass with zero skips, 90/90 browser layouts and local operational receipt with the matching managed supervisor. Preview 4's Windows script-marker approval, interactive same-version resume flow and actual browser tests have not been executed in this Linux environment. Live doctor can be performed separately or after START with explicit LIVE confirmation. A live doctor verifies connectivity, not full cloud recovery.
+- Node.js 22.16.0 on Linux; the intended Windows acceptance still requires Node 24+.
+- Focused suite: 46/46 passed, including all 11 new tests and prior Command Centre tests.
+- Full sequential suite: 492 tests; 488 passed, zero failures, four Windows-only skips, zero cancellations and todo, exit 0; duration 45.975 seconds. An initial full-suite attempt timed out while executing the supervisor lifecycle file (460 reported results, no reported failures); independent lifecycle rerun passed 9/9, then the complete rerun passed. Do not treat the initial timeout as a pass or a proven root-cause fix.
+- Real isolated Git-managed checkout extracted from the exact Preview 4 full archive: initial manifest verified (376 files), old supervisor started, controlled upgrade stopped it and created a backup, external installed checkout verified 379 files, new managed RC1 supervisor reached MATCH/RUNNING, controlled rollback restored Preview 4 and its manifest. Git HEAD and an existing generated log were preserved across apply and rollback. This exercised the actual checkout manager and installed verifier, not the Windows wizard's interactive path.
+- Frontend reproducibility check and strict final manifest verification performed after source changes. Packaging re-verifies each manifest entry; final ZIP contains no Git metadata, private profile data, or runtime databases.
+- No live Antigravity event, VM dispatch, Colab allocation, GitHub mutation, paid service, or independent production certification was performed. Agent integration fixture tests do not prove a live connection. Browser and Windows RC1 acceptance remain pending. Existing browser regression harness included in the full suite; no claim of RC1 real browser acceptance.
 
-This is not an RC or a production certificate. See docs/CONSOLIDATED-SCOPE.md for the implemented changes and outstanding live-provider, agent, security, performance, UX and release work. The 206-item roadmap is not complete. No new production-readiness score is assigned from test counts alone.
+## Windows gate
+
+Use the separate extracted RC1 installer, Node 24+, existing managed isolated Python/Playwright and Edge. Preserve the Preview 4 ZIP and a separate private-profile backup. Require 492/492 tests with zero skips, 90/90 real-browser layouts, exact managed supervisor MATCH and operational receipt. Live doctor is optional read-only and separate from live provider execution. See START-HERE.md and docs/RC1-SCOPE.md.

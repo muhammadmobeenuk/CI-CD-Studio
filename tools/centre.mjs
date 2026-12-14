@@ -12,6 +12,8 @@ try{
  await verifyRelease();
  let result;
  switch(cmd){
+ case 'agent-review':{ensure(id&&a&&!args.length,'Use agent-review PROJECT SHA');const {agentReview}=await import('../centre/agent-verification.mjs');result=agentReview(home,id,a);if(!result.ok)process.exitCode=1;break;}
+ case 'agent-verify':{ensure(id&&a&&args.length===2&&args[1]==='--trust-local'&&/^[a-f0-9]{64}$/.test(args[0]),'Use agent-verify PROJECT SHA RECEIPT --trust-local');const {verifyIdle}=await import('../centre/agent-verification.mjs');result=await verifyIdle(home,id,a,args[0],{signal:controller.signal});if(result.state!=='VERIFIED_LOCAL')process.exitCode=1;break;}
  case 'batch':{
  ensure(a==='--trust-local','Review every checkout before running the batch');
  const {readState}=await import('../autopilot/state-io.mjs');

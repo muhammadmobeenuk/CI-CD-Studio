@@ -1,8 +1,8 @@
-# RepX Studio V21.0 Preview 4 — consolidated engineering candidate
+# RepX Studio V21.0 RC1 — consolidated local engineering candidate
 
-Upgrade only from the exact accepted Preview 3 manifest. Keep the Preview 3 ZIP and separately back up private profile data. Use normal non-admin PowerShell, Node 24+, Git, managed isolated Python/Playwright 1.66.0 and Microsoft Edge. Do not overwrite a running installation.
+Upgrade only from the exact accepted Consolidated Preview 4 manifest. Keep the Consolidated Preview 4 ZIP and separately back up private profile data. Use normal non-admin PowerShell, Node 24+, Git, managed isolated Python/Playwright 1.66.0 and Microsoft Edge. Do not overwrite a running installation.
 
-Extract this package to a new folder (for example `D:\WorkStation\Studio-Consolidated-Installer`). Pause Antigravity automation and independent launchers; finish active jobs. From the new folder run:
+Extract this package to a new folder (for example `D:\WorkStation\Studio-RC1-Installer`). Pause Antigravity automation and independent launchers; finish active jobs. From the new folder run:
 
 ~~~powershell
 node tools/verify-release.mjs
@@ -15,4 +15,6 @@ A failed actual upgrade acceptance attempts application-file rollback. For an in
 
 After offline acceptance and START, inspect http://127.0.0.1:8795/centre. `node tools/setup.mjs operational` checks the persisted offline receipt and running build. `node autopilot/cli.mjs doctor --live` separately verifies account connectivity without allocating a job. `node tools/centre.mjs route PROJECT` and `node tools/centre.mjs evidence PROJECT` are local review commands, not execution or delivery authorization.
 
-Read docs/CONSOLIDATED-SCOPE.md, docs/OPERATIONS.md and FINAL-VALIDATION.md. The master 206-item roadmap is not complete; live remote worker recovery, live hybrid execution and Antigravity automation are not certified. This is an engineering candidate, not a stable production release.
+Read docs/RC1-SCOPE.md, docs/CONSOLIDATED-SCOPE.md, docs/OPERATIONS.md and FINAL-VALIDATION.md. The master 206-item roadmap is not complete; live remote worker recovery, live hybrid execution and Antigravity automation are not certified. This is an engineering candidate, not a stable production release.
+
+For local agent-event processing see docs/RC1-SCOPE.md. This is explicit local execution of trusted repository code, not a sandbox or automatic remote agent dispatcher.

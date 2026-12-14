@@ -1,12 +1,13 @@
 import {readFile,lstat,realpath,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
 import path from 'node:path';
 import {RELEASE_VERSION} from '../release-info.mjs';
 const root=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
 // Checks shipped files against a release manifest, not authenticity. Run before migration.
-export async function verifyRelease(directory=root,{requiredFiles=[
+export async function verifyRelease(directory=root,{installedDigest=null,requiredFiles=[
  'tools/browser-environment.mjs','tools/supervisor-migration.mjs','centre/recovery-plan.mjs','centre/index.html','centre/ui.js','centre/style.css','centre/snapshot.mjs','tools/centre.mjs','app.js','index.html','server.mjs','start-ci-monitor.cmd',
  'tools/build-frontend.mjs','tools/stage-release.mjs','acceptance/check.mjs',
  'v15-start-here.md','release-info.mjs','redact.mjs','orchestration-store.mjs',
@@ -21,7 +22,9 @@ export async function verifyRelease(directory=root,{requiredFiles=[
 ]}={}){
  const base=await realpath(directory),manifestPath=path.join(base,'RELEASE-MANIFEST.json');
  const info=await lstat(manifestPath);if(!info.isFile()||info.isSymbolicLink()||info.size>2*1024*1024)throw Error('Invalid release manifest file');
- const m=JSON.parse(await readFile(manifestPath,'utf8'));
+ const manifestBytes=await readFile(manifestPath);
+ const m=JSON.parse(manifestBytes.toString('utf8'));
+ if(installedDigest!==null&&(!/^[a-f0-9]{64}$/.test(installedDigest)||digest(manifestBytes)!==installedDigest))throw Error('Installed manifest identity mismatch');
  if(m.version!==RELEASE_VERSION||!Array.isArray(m.files)||!m.files.length||m.files.length>1000)throw Error('Invalid release manifest');
  const seen=new Set(),exact=new Set(),directories=new Set();
  for(const entry of m.files){
@@ -36,17 +39,25 @@ export async function verifyRelease(directory=root,{requiredFiles=[
  const generated=new Set(['dist-staging','local-delivery','logs','.studio-runtime','.playwright-mcp']);
  const repoMetadata=new Set(['.git','.github','.gitignore','.gitattributes']);
  const ownRoot=base===await realpath(root);
- const git=ownRoot?await lstat(path.join(base,'.git')).catch(e=>{
+ const git=(ownRoot||installedDigest!==null)?await lstat(path.join(base,'.git')).catch(e=>{
   if(e.code!=='ENOENT')throw e;
   return null;
  }):null;
  const checkout=git?.isDirectory()||git?.isFile();
+ let externalCheckout=false;
+ if(!ownRoot&&installedDigest!==null&&git){
+  if(!checkout||git.isSymbolicLink())throw Error('Invalid Git metadata');
+  const env={...process.env};for(const k of Object.keys(env))if(/^GIT_/i.test(k))delete env[k];
+  const top=execFileSync('git',['--no-optional-locks','-c','core.fsmonitor=false','rev-parse','--show-toplevel'],{cwd:base,env,encoding:'utf8',timeout:5000,windowsHide:true,stdio:['ignore','pipe','ignore']}).trim();
+  if(await realpath(top)!==base)throw Error('Git checkout identity mismatch');
+  externalCheckout=true;
+ }
  async function inventory(dir,prefix=''){
   for(const item of await readdir(dir,{withFileTypes:true})){
    const name=prefix+item.name;
    if(name==='RELEASE-MANIFEST.json')continue;
    if(item.isSymbolicLink())throw Error(`Unexpected release link: ${name}`);
-   if(ownRoot&&repoMetadata.has(name))continue;
+   if((ownRoot||externalCheckout)&&repoMetadata.has(name))continue;
    if(checkout&&generated.has(name)&&item.isDirectory())continue;
    if(item.isDirectory()){
     if(!directories.has(name))throw Error(`Unexpected release directory: ${name}`);
