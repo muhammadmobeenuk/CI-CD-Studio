@@ -299,8 +299,8 @@
     },
     {
       "path": "Check-Studio-Version.cmd",
-      "bytes": 130,
-      "sha256": "5fdbb08f84c3f981b534f047926a0e7311fe7b4e080c0e526db1009b8fcbd6df"
+      "bytes": 123,
+      "sha256": "a0cfbe2c91e79046c781bc0d39162727607d81c20c08ce15777d256f9441c323"
     },
     {
       "path": "colab/check.mjs",
@@ -589,8 +589,8 @@
     },
     {
       "path": "docs/ROADMAP.csv",
-      "bytes": 20844,
-      "sha256": "1468d1903798049ffc3b0c442c0a89cdd4df42eaab6fa0f6634bdd8f4dd7e27e"
+      "bytes": 20637,
+      "sha256": "59de9514d5c0ad86fc1ef90514d90dfd7843ce204fc1b53a09a9904006399ff9"
     },
     {
       "path": "docs/SECURITY-AND-LIMITATIONS.md",
@@ -1824,8 +1824,8 @@
     },
     {
       "path": "Verify-Lifecycle.cmd",
-      "bytes": 323,
-      "sha256": "acc184b8fc48fadc0e9a047636534ec4c5724b7179c6236590bfafaf760d7512"
+      "bytes": 314,
+      "sha256": "29a6a0d7f11734dd82330c07704abd4cce92fa06f2f08d22fa7af5afe90e9c66"
     },
     {
       "path": "Verify-V17.cmd",
@@ -1839,8 +1839,8 @@
     },
     {
       "path": "Verify-V19.cmd",
-      "bytes": 319,
-      "sha256": "90f8c7ca6271073a353f8270aa2afaf94a2878f8e1767eb0b9b99fb26ea1d4f5"
+      "bytes": 310,
+      "sha256": "fad70073887b2549aa84c601140f45f4b5438fd8826427367a15246fb0742c34"
     },
     {
       "path": "Verify-V21.cmd",
