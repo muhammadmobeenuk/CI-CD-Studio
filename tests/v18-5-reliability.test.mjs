@@ -210,7 +210,10 @@ function makeConfig(repo, extra = {}) {
 }
 
 function runIsolatedSubprocess(envOverrides, scriptSource) {
-  const out = execFileSync(process.execPath, ['--input-type=module', '-e', scriptSource], {
+  // These subprocess fixtures own no production server. Mock only their network
+  // boundary; the actual production build guard remains enabled and tested.
+  const isolatedNetwork = `const fixtureFetch = globalThis.fetch; globalThis.fetch = async (url, options) => { if (/^http:\\/\\/127\\.0\\.0\\.1:879[567]\\/api\\/package$/.test(String(url))) throw Object.assign(new Error('Fixture offline'),{code:'ECONNREFUSED'}); if (/^http:\\/\\/127\\.0\\.0\\.1:[0-9]+\\//.test(String(url))) return fixtureFetch(url, options); throw new Error('Unexpected fixture network request'); };\n`;
+  const out = execFileSync(process.execPath, ['--input-type=module', '-e', isolatedNetwork+scriptSource], {
     cwd: REPO_ROOT,
     env: { ...process.env, ...envOverrides },
     encoding: 'utf8',
@@ -873,13 +876,14 @@ test('[MOCKED] 19 upload integrity: rejects untrusted proxy host, tampered bytes
 // 20–24. Cloud Stage Failures (MOCKED)
 // ---------------------------------------------------------------------------
 
-async function simulateStagedCloudRun({ receipt, stageOverrides = {}, continueOnTestFailure = true, reportOverrides = {}, cancelAtStage = null }) {
+async function simulateStagedCloudRun({ receipt, stageOverrides = {}, continueOnTestFailure = true, reportOverrides = {}, cancelAtStage = null, loseStageResponse = null }) {
   const bytes = Buffer.from('archive-bytes');
   const job = { bytes, receipt, plan: planJob(receipt, { target: 'full', minutes: 10, maxMinutes: 60, rate: 0.26, units: 5 }, 0) };
   const executedStages = [];
   const controller = new AbortController();
 
-  let observedRunHex = 'b'.repeat(32);
+  let observedRunHex = 'b'.repeat(32), lostCheckpoint=null;
+  const checkpoints=[];
 
   const send = async (url, opts) => {
     if (url.endsWith('/mcp')) {
@@ -897,9 +901,9 @@ async function simulateStagedCloudRun({ receipt, stageOverrides = {}, continueOn
         });
       }
       if (name === 'execute_code') {
-        const rh = a.code.match(/RUN_HEX = "([a-f0-9]{32})"/);
+        const rh = a.code.match(/(?:RUN_HEX = "|# studio-run: )([a-f0-9]{32})/);
         if (rh) observedRunHex = rh[1];
-        const m = a.code.match(/id='(\d\d-[a-z-]+)'/);
+        const m = a.code.match(/(?:id='|# studio-stage: )(\d\d-[a-z-]+)/);
         const stageId = m ? m[1] : (a.code.includes('cleaned=True') ? '13-cleanup' : (a.code.includes("id='12-report'") ? '12-report' : 'unknown'));
         executedStages.push(stageId);
         if (stageId === '13-cleanup') {
@@ -923,12 +927,18 @@ async function simulateStagedCloudRun({ receipt, stageOverrides = {}, continueOn
           reason: null,
           ...ov,
         };
+        if(stageId===loseStageResponse&&!lostCheckpoint){
+          const encoded=a.code.split('\n').find(line=>line.startsWith('_identity = _json.loads(')).slice('_identity = _json.loads('.length,-1);
+          lostCheckpoint={identity:JSON.parse(JSON.parse(encoded)),state:'COMPLETE',result:payload};
+          throw Error('Simulated lost response after stage committed');
+        }
         return Response.json({ id, result: { structuredContent: { session: a.session, executionId: a.executionId, stdout: JSON.stringify(payload) } } });
       }
       if (name === 'delete_session') return Response.json({ id, result: {} });
     }
     if (opts.method === 'PUT' || opts.method === 'DELETE') return Response.json({});
     if (opts.method === 'GET' && url.includes('/files/')) {
+      if(lostCheckpoint&&url.endsWith('/checkpoints/'+loseStageResponse+'.json'))return Response.json(lostCheckpoint);
       const report = makeFullSchema4Report(receipt, { run: observedRunHex, ...reportOverrides });
       return new Response(JSON.stringify(report), { status: 200 });
     }
@@ -939,8 +949,9 @@ async function simulateStagedCloudRun({ receipt, stageOverrides = {}, continueOn
     send,
     continueOnTestFailure,
     signal: controller.signal,
+    onProgress:p=>{if(p.checkpoint)checkpoints.push(p.checkpoint)},
   });
-  return { ...out, executedStages };
+  return { ...out, executedStages, checkpoints };
 }
 
 test('[MOCKED] 20 install failure: Stage 03 npm ci failure blocks downstream stages and marks FAIL', async () => {
@@ -1535,4 +1546,14 @@ test('[MOCKED] 36 auth overview cache & account.json stamp invalidation: caches 
   assert.notEqual(res.afterAccountAuth.status, 'missing');
   assert.ok(!JSON.stringify(res.afterAccountAuth).includes('secret-token-never-returned'));
   assert.equal(res.afterConnAuth.checkedAt, '2026-12-13T02:00:00Z');
+});
+
+test('V19.5 full mocked staged run recovers a lost test response without duplicate execution and rejects conflicting final evidence',async()=>{
+ const receipt=makeReceiptFor(Buffer.from('archive-bytes'));
+ const good=await simulateStagedCloudRun({receipt,loseStageResponse:'07-test'});
+ assert.equal(good.summary.complete,true);assert.equal(good.executedStages.filter(id=>id==='07-test').length,1);
+ assert.ok(good.checkpoints.some(c=>c.stageId==='07-test'&&c.state==='COMPLETE'&&c.source==='checkpoint'));
+ const altered=makeFullSchema4Report(receipt).stages.map(s=>s.id==='07-test'?{...s,status:'failed',exitCode:1}:s);
+ const bad=await simulateStagedCloudRun({receipt,loseStageResponse:'07-test',reportOverrides:{stages:altered}});
+ assert.equal(bad.summary.complete,false);assert.match(bad.report.stages.find(s=>s.id==='12-report').reason,/conflicts with remote report/);
 });

@@ -1,3 +1,9 @@
+# RepX CI-CD Studio V19.5 · Checkpointed execution
+
+Read [V19.5.md](V19.5.md) and [V19.4.1.md](V19.4.1.md). Stop the older managed dashboard before updating files. Python 3 is required by the new offline script tests. Use `START.cmd` for supervised startup, and `Verify-V19.cmd` for Windows acceptance.
+
+---
+
 # RepX CI-CD Studio V19.4 · Cloud-first verification
 
 Read [V19.4.md](V19.4.md) first for installation, limits, Antigravity and GitHub. Use START.cmd for the dashboard and Verify-V19.cmd for Windows checks. This preview requires live acceptance on your account and workstation.

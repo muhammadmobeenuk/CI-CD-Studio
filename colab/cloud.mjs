@@ -7,6 +7,7 @@ import { sample } from '../scheduler/engine.mjs';
 import { sanitizeLog } from '../redact.mjs';
 import { compareColabReceipt, validateReceipt } from './report.mjs';
 import { withColabExecution } from './discover.mjs';
+import {stageIdentity,wrapStage,readCheckpoint,checkpointPath,validateStageResult} from './checkpoints.mjs';
 
 const api = 'https://colaboratory.googleapis.com';
 const ALLOWED_PROXY_HOST_RE = /\.(googleusercontent\.com|googleapis\.com|colab\.google\.com|colab\.research\.google\.com|colab\.dev)$/i;
@@ -327,9 +328,13 @@ export async function rpc(send, token, name, args, timeout = 30000, options = {}
     });
   }
 
-  const msg = frames.find(x => x?.id === id) || frames[0];
+  const matching = frames.filter(x => x?.id === id);
+  const msg = matching.length===1?matching[0]:null;
+  if(r.ok && !msg && frames.some(x=>x?.result && !x?.result?.isError)) throw new CloudError('Mismatched MCP response identity',{retryable:false});
+  // Errors may omit a request ID; they are never accepted as success.
+  if(!msg && !r.ok) throw parseMcpError(raw.slice(0,2000),r.status,null);
   if (!r.ok || !msg?.result || msg.error || msg.result.isError) {
-    throw parseMcpError(raw.slice(0, 2000), r.ok ? undefined : r.status, msg);
+    throw parseMcpError(raw.slice(0, 2000), r.ok ? undefined : r.status, msg || frames.find(x=>x?.error||x?.result?.isError));
   }
   if (['delete_session', 'delete_runtime'].includes(name)) return;
   if (msg.result.structuredContent !== undefined) return msg.result.structuredContent;
@@ -390,6 +395,12 @@ export async function executeCodeResumable(send, token, params, options = {}) {
         err?.mcpCode === 'UNAVAILABLE' ||
         err?.httpStatus === 503 ||
         err?.httpStatus === 504;
+      if (resumable && options.recoverResult && Date.now() < deadline) {
+        // Read-only recovery before reattaching, never a second execution ID.
+        const recovered = await options.recoverResult(Math.max(1, Math.min(5000, deadline-Date.now())));
+        if (options.signal?.aborted) throw new CloudError('Execution cancelled', {mcpCode:'CANCELLED'});
+        if (recovered && Date.now()<deadline) return {session,executionId,stdout:JSON.stringify(recovered),checkpointRecovered:true};
+      }
       if (!resumable || attempt >= maxAttempts || Date.now() >= deadline) {
         throw err;
       }
@@ -1500,6 +1511,7 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
   const session = runtime + '/sessions/s-' + randomUUID();
   const filename = 'studio-' + randomUUID() + '.zip';
 
+  const overallDeadline = Date.now() + maxMinutes * 60 * 1000;
   const rtInfo = await getRuntimeConnection(send, token, runtimeId, { signal: options.signal, preferRest: options.preferRest, expectedGpu:options.expectedGpu });
   let conn = rtInfo.connectionInfo;
   onProgress({phase:'Runtime connected',runtimeId,remoteSignal:{kind:'connection',state:'OBSERVED'}});
@@ -1526,10 +1538,10 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
   };
 
   const stages = [];
+  const recoveredStages = new Map();
   let sessionStarted = false;
   let uploadedStarted = false;
   let remoteReportObj = null;
-  const overallDeadline = Date.now() + maxMinutes * 60 * 1000;
 
   const emitProgress = (phase, stage = null) => {
     onProgress({
@@ -1554,12 +1566,16 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
   const runStageExec = async (stageDef, timeoutMs = 1500000) => {
     sessionStarted = true;
     const executionId = randomUUID();
-    const code = buildStageScript(stageDef.id, ctx);
+    const rawCode = buildStageScript(stageDef.id, ctx);
+    const identity = stageIdentity(ctx,session,executionId,stageDef.id,rawCode);
+    const code = wrapStage(rawCode,identity,ctx.remoteHome);
     const remaining = overallDeadline - Date.now();
     if (remaining <= 0) {
       throw new CloudError('Overall job time limit exceeded (DEADLINE_EXCEEDED)', { mcpCode: 'DEADLINE_EXCEEDED' });
     }
     const limit = Math.min(timeoutMs,remaining);
+    const checkpoint = (state,extra={}) => onProgress({phase:stageDef.label,runtimeId,checkpoint:{...identity,state,at:new Date().toISOString(),...extra}});
+    checkpoint('DISPATCHED');
     const result = await boundedStage(async signal=>{
       let pulse=null,busy=false,runtimeBusy=false;
       const runtimePoll=async()=>{
@@ -1587,29 +1603,42 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
         }catch{/* A missing pulse never changes the test verdict. */}
         finally{busy=false}
       };
-      const timer=stageDef.id==='07-test'?setInterval(poll,15000):null;
+      const timer=stageDef.id==='07-test'?setInterval(poll,10000):null;
       const runtimeTimer=setInterval(runtimePoll,30000);
       try{return await executeCodeResumable(
       send,
       token,
       { session, executionId, code },
       {
-        rpcTimeoutMs: 600000,
+        rpcTimeoutMs: 300000,
         overallTimeoutMs: limit,
         signal,
-        onRetry: info => emitProgress(`Re-attaching ${stageDef.label} (attempt ${info.attempt})`),
+        recoverResult: async ms => {
+          try {
+            return await boundedStage(async readSignal=>{
+              const dl=await downloadRuntimeFile(send,conn,checkpointPath(ctx,stageDef.id),{signal:readSignal,maxBytes:262144,timeoutMs:Math.min(1500,ms),retryDelayMs:100});
+              return readCheckpoint(dl.text,identity);
+            },ms,signal);
+          } catch { return null; }
+        },
+        onRetry: info => {checkpoint('REATTACHING',{attempt:info.attempt});emitProgress(`Re-attaching ${stageDef.label} (attempt ${info.attempt})`);},
       }
     )}finally{clearInterval(timer);clearInterval(runtimeTimer)}
-    },limit,options.signal);
+    },limit,options.signal).catch(err=>{checkpoint('UNCONFIRMED');throw err});
     onProgress({phase:stageDef.label,runtimeId,remoteSignal:{kind:'execution',state:'OBSERVED'}});
     const lines = String(result.stdout || '').trim().split(/\r?\n/).filter(Boolean);
-    const parsed = JSON.parse(lines.at(-1));
-    return parsed;
+    try {
+      const parsed = validateStageResult(JSON.parse(lines.at(-1)),stageDef.id);
+      if(result.checkpointRecovered && stageDef.id!=='12-report')recoveredStages.set(stageDef.id,parsed);
+      checkpoint('COMPLETE',{result:parsed.status,source:result.checkpointRecovered?'checkpoint':'response'});
+      return parsed;
+    }catch(err){checkpoint('UNCONFIRMED');throw err}
   };
 
   try {
     if (isCancelled()) throw new CloudError('Run cancelled before upload', { mcpCode: 'CANCELLED' });
 
+    if(Date.now()>=overallDeadline)throw new CloudError('Overall job time limit exceeded before upload',{mcpCode:'DEADLINE_EXCEEDED'});
     emitProgress('Uploading source archive');
     const up = await uploadArchiveChunked(send, token, runtimeId, filename, bytes, {
       expectedGpu: options.expectedGpu,
@@ -1708,10 +1737,13 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
     const t12 = Date.now();
     try {
       s12Stage = await runStageExec(s12Def, 120000);
-      const dl = await downloadRuntimeFile(send, conn, ctx.remoteReport, {
-        signal: options.signal,
+      const remaining=overallDeadline-Date.now();
+      if(remaining<=0)throw new CloudError('Report download exceeds job deadline',{mcpCode:'DEADLINE_EXCEEDED'});
+      const dl = await boundedStage(signal=>downloadRuntimeFile(send, conn, ctx.remoteReport, {
+        signal,
+        timeoutMs:Math.min(60000,remaining),
         refreshConnection: refreshConn,
-      });
+      }),remaining,options.signal);
       conn = dl.connectionInfo;
       remoteReportObj = JSON.parse(dl.text);
       check(
@@ -1721,6 +1753,10 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
           remoteReportObj.digest === receipt.digest,
         'Downloaded Schema 4 report failed identity validation'
       );
+      for(const [id,observed] of recoveredStages){
+        const rows=Array.isArray(remoteReportObj.stages)?remoteReportObj.stages.filter(s=>s.id===id):[];
+        check(rows.length===1&&rows[0].order===observed.order&&rows[0].status===observed.status&&rows[0].exitCode===observed.exitCode,'Recovered checkpoint conflicts with remote report');
+      }
       if(ctx.releaseChecks && remoteReportObj.state==='finished'){
         const gates=remoteReportObj.releaseChecks;
         check(Array.isArray(gates)&&gates.length===3&&['multi-tab','dependency audit','build integrity'].every((name,i)=>gates[i]?.name===name&&gates[i].exitCode===0),'Missing release evidence');

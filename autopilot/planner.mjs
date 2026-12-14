@@ -13,13 +13,15 @@ export function forecast(c,budget,rows=[]){
   const reserve=Math.ceil(rate*minutes/60*1.2*1e6)/1e6;
   if(!Number.isFinite(reserve)||reserve<=0)return null;
   const remaining=round(Math.max(0,Math.min(c.daily-budget.estimatedSpentToday,c.units-budget.estimatedAllocatedTotal)));
-  const samples=rows.filter(r=>r.profile===c.profile && r.runtimeSeconds>0 && (r.actualShape||r.plan?.shape)===shape &&
-    (r.plan.accelerator||null)===(c.accelerator||null) && !!r.releaseChecks===(c.profile==='full'&&!!c.releaseChecks) &&
+  const samples=rows.filter(r=>r.profile===c.profile && Number.isFinite(r.runtimeSeconds) && r.runtimeSeconds>0 && (r.actualShape||r.plan?.shape)===shape &&
+    (r.plan?.accelerator||null)===(c.accelerator||null) && !!r.releaseChecks===(c.profile==='full'&&!!c.releaseChecks) &&
     (r.state==='PASS'||(r.state==='INCOMPLETE'&&r.profile!=='full'&&r.testFailures===0)))
     .slice(0,12).map(r=>r.runtimeSeconds).sort((a,b)=>a-b);
   const median=samples.length?(samples[Math.floor((samples.length-1)/2)]+samples[Math.floor(samples.length/2)])/2:null;
   const slots=Math.max(0,budget.maxRunsPerDay-budget.runsToday);
-  return {shape,reserve,remaining,coveredRuns:Math.min(slots,Math.floor(remaining*1e6/Math.round(reserve*1e6))),
+  const p90=samples.length>=5?samples[Math.ceil(samples.length*.9)-1]:null;
+  const affordableMinutes=slots>0?Math.max(0,Math.min(180,Math.floor(remaining*60/(rate*1.2)))):0;
+  return {shape,reserve,remaining,affordableMinutes,headroom:round(Math.max(0,remaining-reserve)),p90Minutes:p90?Math.ceil(p90/60):null,coveredRuns:Math.min(slots,Math.floor(remaining*1e6/Math.round(reserve*1e6))),
     samples:samples.length,typicalMinutes:median?Math.ceil(median/60):null,typicalUnits:median?round(median*rate/3600):null,
     shortfall:round(Math.max(0,reserve-remaining))};
 }

@@ -1,3 +1,10 @@
+# V19.5.0-preview.1
+
+- Exact-identity per-stage remote claims and atomic receipts; read-only result recovery before same-execution reattachment.
+- Strict MCP success identity, local checkpoint timeline and corroboration against final remote metadata.
+- Isolated mocked subprocess requests, budget forecast headroom and historical P90, read-only upgrade preflight.
+- No automatic retry with a new execution identity, no cross-process resume and no cloud allocation during offline tests.
+
 # V19.4.1-preview.1
 
 - Profile-aware Windows lifecycle and supervised local dashboard.

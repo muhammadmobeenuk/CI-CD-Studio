@@ -825,6 +825,7 @@ export function createDashboardApiHandler(deps = {}) {
           ok: true,
           health:health(st.latest,st.owner,st.active,st.pending,st.budget?.activeReservation,Date.now(),st.cancellation),
           telemetry:{stage:st.latest?.stageNo,retries:st.latest?.retries,version:st.latest?.ownerVersion,
+            checkpoints:st.latest?.checkpoints?.map(({stageId,state,at,attempt,result,source})=>({stageId,state,at,attempt,result,source})),
             pulse:st.latest?.pulse,samples:st.latest?.samples?.slice(-100),updated:st.latest?.updated},
           active: isRunning,
           cancellable: Boolean(isRunning && !st.latest?.cancelRequested && st.cancellation?.jobId!==st.latest?.id),

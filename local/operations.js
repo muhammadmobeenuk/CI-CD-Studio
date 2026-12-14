@@ -67,6 +67,11 @@ function renderSignals(data){
   meter.setAttribute('aria-label',x.name);row.append(el('span','',x.name),el('b','',opClock(x.durationSeconds)),meter);bars.append(row);
  }
  opPut('TimingHint',timings.length?'Longest completed stages · relative time':'Waiting for the first measured stage.');
+ const checkpoints=by('opCheckpoints');checkpoints.replaceChildren();
+ for(const cp of (Array.isArray(t.checkpoints)?t.checkpoints:[])){
+  const row=el('tr');for(const v of [cp.stageId,cp.state,cp.source||cp.result||'Awaiting evidence',cp.at?fmtDate(cp.at):'—'])row.append(el('td','',v));checkpoints.append(row);
+ }
+ if(!checkpoints.children.length){const row=el('tr'),cell=el('td','','No checkpoint observations for this job.');cell.colSpan=4;row.append(cell);checkpoints.append(row)}
  const note=[label,'Local lock '+(h.locked?'present':'absent'),'Pending runtime '+(h.pending?'yes':'no'),'Budget held '+(h.reserved?'yes':'no'),'Last log '+(t.updated?fmtDate(t.updated):'unavailable')].join(' · ');
  opPut('Review',note);
  by('opBrief').onclick=()=>copyText(['RepX Studio '+by('pAccount').textContent,j.id,j.sha,j.phase,j.state,note,h.message].filter(Boolean).join('\n').slice(0,760),by('opHint'),'Copied diagnostic summary.');

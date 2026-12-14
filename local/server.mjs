@@ -20,7 +20,7 @@ const appRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export function identity() {
   return {
     version: RELEASE_VERSION,
-    expectedTests: 372,
+    expectedTests: 382,
     profile: process.env.REPX_STUDIO_PROFILE || 'primary',
     instance: process.env.REPX_DASHBOARD_INSTANCE || null,
     digest: createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json', import.meta.url))).digest('hex'),

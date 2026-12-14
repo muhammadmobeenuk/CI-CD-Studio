@@ -401,6 +401,14 @@ export async function processJob(config, store, services = {}, manual = false, o
 
   function progress(phase, runtime, extra = null) {
     if (runtime) item.runtime = runtime;
+    if(extra?.checkpoint){
+      const cp=extra.checkpoint;
+      if(cp.commit===item.sha && cp.digest && /^\d{2}-[a-z-]+$/.test(cp.stageId) && ['DISPATCHED','REATTACHING','COMPLETE','UNCONFIRMED'].includes(cp.state)){
+        item.checkpoints=[...(item.checkpoints||[]).filter(x=>x.stageId!==cp.stageId),cp].slice(-12);
+        write('latest.json',item);
+      }
+      return;
+    }
     if(extra?.remoteSignal){
       const signal=extra.remoteSignal;
       if(['connection','inventory','execution'].includes(signal.kind)&&['OBSERVED','NOT_LISTED'].includes(signal.state)){

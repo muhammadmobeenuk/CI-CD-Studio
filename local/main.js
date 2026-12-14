@@ -1158,7 +1158,9 @@ function showForecast(f){
  hint.className=f&&!f.coveredRuns?'costWarn':'';
  hint.textContent=!f?'Enter your time limit, hourly rate and allowances.':[
    f.shortfall?'Short by '+label(f.shortfall)+' units.':!f.coveredRuns?'Daily run limit reached.':'Within configured limits.',
-   f.samples?'Median of '+f.samples+' similar runs · about '+f.typicalMinutes+' min.':'No similar runs yet. Reservation includes a 20% buffer.'
+   f.samples?'Median of '+f.samples+' similar runs · about '+f.typicalMinutes+' min.':'No similar runs yet. Reservation includes a 20% buffer.',
+   Number.isFinite(f.affordableMinutes)?'Maximum affordable window (estimate): '+f.affordableMinutes+' min. Remaining headroom: '+label(f.headroom)+' units.':'',
+   f.p90Minutes?'Observed P90: '+f.p90Minutes+' min (not a guarantee).':''
  ].join(' ');
 }
 async function previewPlan(){
