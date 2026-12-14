@@ -25,7 +25,7 @@ export function resourcePlan(config, profile, options={}, free=freemem(), total=
   if(!Number.isFinite(rate)||rate<=0||!Number.isFinite(reserve)||reserve<=0)throw new Blocked('Check the hourly rate.');
   if(!Number.isFinite(free)||!Number.isFinite(total)||total<=0||free<512*1024**2)throw new Blocked('Free at least 512 MiB before starting an upload.');
   const low=free<3*1024**3||free/total<0.2;
-  return {mode,shape,accelerator,rate,minutes,reserve,chunkMiB:low?1:4,workers:profile==='quick'?1:Math.min(config.workerLimit||2,shape==='SHAPE_STANDARD'?2:4)};
+  return {mode,shape,accelerator,rate,minutes,reserve,chunkMiB:low?1:4,workers:profile==='quick'?1:Math.min(config.autoWorkers===true?4:config.workerLimit||2,shape==='SHAPE_STANDARD'?2:4)};
 }
 export function evidenceKey(snapshot,plan,profile,options,manifest) {
   return createHash('sha256').update(JSON.stringify([manifest,snapshot.key,profile,plan.shape,plan.accelerator,plan.workers,

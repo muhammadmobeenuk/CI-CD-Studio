@@ -10,6 +10,7 @@ import { addTrustedWorktree, listRepoWorktrees, removeTrustedWorktree } from './
 import { clearFailedCleanup, getBudgetSummary, reserve } from './budget.mjs';
 import { classifyError, ERROR_CODES, redactSensitive, StudioError, validateCredentialFile, VERDICTS } from './diagnostics.mjs';
 import {
+  resetAutomationState,
   cancelActiveJob,
   compareJobs,
   getJobReport,
@@ -59,9 +60,7 @@ async function setupWizard(mode) {
         (await ask('Only after checking no Studio job is running and any stranded runtime has been stopped, type RESET')) === 'RESET',
         'Cancelled'
       );
-      save('pending.json', null);
-      rmSync(join(home, 'running'), { recursive: true, force: true });
-      rmSync(join(home, 'cancel.json'), { force: true });
+      resetAutomationState({confirm:'RESET'});
       console.log('Reset complete.');
       return;
     }
@@ -182,13 +181,16 @@ async function runDoctor(args) {
   const budget = getBudgetSummary(config);
   const pending = load('pending.json');
   const lockActive = existsSync(join(home, 'running'));
-  const hasCleanupIssue = Boolean(pending || budget.failedCleanups.length > 0);
+  const owner=load('running/owner.json'),latest=load('latest.json');
+  const ageMs=Date.now()-Date.parse(owner?.at);
+  const tracked=lockActive&&latest?.state==='RUNNING'&&owner?.id===latest.id&&ageMs>=0&&ageMs<35000;
+  const hasCleanupIssue=Boolean(budget.failedCleanups.length||(!tracked&&(pending||budget.activeReservation||lockActive)));
   if (hasCleanupIssue) healthy = false;
   checks.push({
     name: 'runtime_cleanup_and_budget',
     ok: !hasCleanupIssue,
     detail: hasCleanupIssue
-      ? `Cleanup required: pending=${pending?.runtime || 'none'}, failedCleanups=${budget.failedCleanups.length}`
+      ? `Review runtime and owner: pending=${pending?.runtime || 'none'}, failedCleanups=${budget.failedCleanups.length}`
       : `Clean (${budget.estimatedSpentToday}/${budget.dailyLimitUtc} daily UTC units estimated, activeLock=${lockActive})`,
   });
 

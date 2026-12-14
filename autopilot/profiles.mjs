@@ -9,6 +9,8 @@ export function profileSpec(name,action,args=[],root=process.env.LOCALAPPDATA||h
  let cmd;
  if(action==='start'&&!args.length)cmd=['local/server.mjs','--port='+port,'--open'];
  else if(['setup','status','doctor','cleanup','cancel','disconnect'].includes(action)&&!args.length)cmd=['autopilot/cli.mjs',action];
+ else if(action==='inspect'&&!args.length)cmd=['autopilot/recovery.mjs'];
+ else if(action==='recover'&&args.length===2&&args[0]==='--confirm-stopped'&&/^[a-f0-9-]{36}$/.test(args[1]))cmd=['autopilot/recovery.mjs',...args];
  else if(action==='report'&&args.length===1&&/^[a-f0-9-]{36}$/.test(args[0]))cmd=['autopilot/cli.mjs','report',args[0]];
  else if(action==='plan'&&args.length===2&&/^[a-f0-9-]{36}$/.test(args[0])&&['main','expert'].includes(args[1]))cmd=['autopilot/github.mjs','plan',...args];
  else throw Error('Use setup, start, status, doctor, cleanup, cancel, disconnect or plan JOB_ID BASE.');

@@ -27,8 +27,8 @@ test('latest failure remains visible over older success',()=>{
 });
 test('all navigation destinations include native SVG icons',()=>{
  const html=assets().get('/')[1],links=[...html.matchAll(/<a data-tab="([^"]+)" href="#([^"]+)"><svg/g)];
- assert.equal(links.length,11);
- for(const [,key,hash] of links)assert.equal(key,hash);
+ assert.equal(links.length,12);
+ assert.ok(links.some(l=>l[1]==="accounts"));for(const [,key,hash] of links)assert.equal(key,hash);
  assert.ok(!html.includes('PROFILE192'));assert.ok(html.includes('id="pPlan" disabled'));
 });
 test('extra account homes, ports and processes are separate',()=>{

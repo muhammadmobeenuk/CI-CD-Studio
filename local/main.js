@@ -23,7 +23,7 @@ const STAGE_NAMES=[
  'preflight','source-integrity','install','structure-and-typecheck','changed-files',
  'build','test','backend-validation','assets','browser','responsive','report','cleanup'
 ];
-const ALL_VIEWS=['overview','live','tests','release','colab','repo','history','settings','sched','cloudPilot','checks'];
+const ALL_VIEWS=['overview','accounts','live','tests','release','colab','repo','history','settings','sched','cloudPilot','checks'];
 let csrfToken=null;
 const inFlight={overview:false,live:false,history:false,colab:false,repo:false,settings:false};
 let state={
@@ -145,7 +145,7 @@ function resolveRoute(){
  }
  if(h===''||h==='overview')return 'overview';
  if(h==='orchestration'||h==='queue')return 'queue';
- if(['live','tests','release','colab','repo','history','settings','manual-colab','checks'].includes(h))return h;
+ if(['accounts','live','tests','release','colab','repo','history','settings','manual-colab','checks'].includes(h))return h;
  return 'overview';
 }
 
@@ -187,7 +187,7 @@ function drawPlan(){
  const minutes=a.maxMinutes||60;
  by('cloudMode').textContent=gpu?'Colab GPU · '+gpu:'Colab CPU · '+(high?'High RAM':'Standard RAM');
  by('cloudReserve').textContent=rate>0?'Reserve '+(Math.ceil(rate*minutes/60*1.2*1e6)/1e6)+' units · '+minutes+' min + 20%':'Set the hourly rate';
- by('cloudPolicy').textContent='Up to '+(a.workerLimit||2)+' workers · '+(a.reuse===false?'Reuse off':'Full pass reuse for 6h');
+ by('cloudPolicy').textContent='Up to '+(by('ovProfile').value==='quick'?1:Math.min(a.autoWorkers?4:a.workerLimit||2,high||gpu?4:2))+' workers · '+(a.reuse===false?'Reuse off':'Full pass reuse for 6h');
 }
 function renderOverview(data){
  state.overview=data;
@@ -204,7 +204,7 @@ function renderOverview(data){
  }
  by('ovOpenLiveBtn').hidden=!liveTarget;
 
- by('autoTitle').textContent=isRunning?'Verification in progress':a.pending?'Check runtime cleanup':a.enabled?'Cloud verification ready':'Setup required';
+ by('autoTitle').textContent=data.health?.level==='warn'?data.health.label:isRunning?'Verification in progress':a.pending?'Check runtime cleanup':a.enabled?'Cloud verification ready':'Setup required';
  by('autoMode').textContent='Report only · push locked OFF';
  by('ovProfileChip').textContent='Profile: '+(a.profile||'full');
  by('autoAccount').textContent=auth.status==='connected'?'Connected · '+(auth.tier||'Colab CPU')+(auth.checkedAt?' ('+new Date(auth.checkedAt).toLocaleDateString()+')':''):auth.status==='expired'?'Authorization expired':auth.status==='missing'?'Setup required':(auth.message||'Unavailable');
@@ -221,7 +221,12 @@ function renderOverview(data){
 
  // Alert banner on overview
  const ovAlert=by('ovAlert');
- if(a.pending){
+ if(data.health?.level==='warn'){
+  ovAlert.hidden=false;
+  by('ovAlertTitle').textContent=data.health.label;
+  by('ovAlertDetail').textContent=data.health.message;
+  by('ovAlertLink').href='#live';
+ }else if(a.pending&&!isRunning){
   ovAlert.hidden=false;
   by('ovAlertTitle').textContent='Runtime cleanup inspection required';
   by('ovAlertDetail').textContent='Pending runtime '+a.pending.runtime+' recorded at '+fmtDate(a.pending.at)+'. Inspect Colab before clearing.';
@@ -257,7 +262,7 @@ function renderOverview(data){
  if(a.profile&&!by('ovProfile').dataset.userEdited){
   by('ovProfile').value=a.profile;drawPlan();
  }
- by('ovCheckBtn').disabled=isRunning||!a.enabled||Boolean(a.pending);
+ by('ovCheckBtn').disabled=isRunning||!a.enabled||Boolean(a.pending||data.health?.reserved||data.health?.locked);
 
  // 4 KPI cards
  by('ovAuthBadge').textContent=(auth.status||'unknown').toUpperCase();
@@ -353,6 +358,7 @@ function updateLiveTimer(){
 
 function renderLive(data){
  state.live=data;
+ if(hasBrowserDom)renderSignals(data);
  const job=data?.job||null;
  const isRunning=Boolean(data?.active&&job?.state==='RUNNING');
  by('mastLiveBadge').hidden=!isRunning;
@@ -385,13 +391,17 @@ function renderLive(data){
  by('lvTitle').textContent=isRunning?(job.phase||'Running verification…'):'Run '+job.state+(job.status?' · '+job.status:'');
  by('lvStateBadge').textContent=job.state||'UNKNOWN';
  by('lvStateBadge').className=badgeClass(job.state);
+ if(isRunning&&data.health?.level==='warn'){
+  by('lvStateBadge').textContent='CHECK SIGNAL';
+  by('lvStateBadge').className=badgeClass('WARN');
+ }
  by('lvJobId').textContent=job.id?job.id.slice(0,8):'—';
- by('lvStartBtn').disabled=isRunning;
+ by('lvStartBtn').disabled=isRunning||!!data.health?.pending||!!data.health?.reserved||!!data.health?.locked;
  by('lvCancelBtn').disabled=!(data.cancellable&&isRunning);
  if(!isRunning)by('lvCancelConfirmWrap').hidden=true;
 
  const stages=Array.isArray(job.stages)&&job.stages.length?job.stages:STAGE_NAMES.map((name,i)=>({index:i+1,name,status:'pending'}));
- const doneCount=stages.filter(s=>['passed','failed','blocked','not_applicable','skipped','cancelled'].includes(String(s.status).toLowerCase())).length;
+ const doneCount=stages.filter(s=>['passed','failed','blocked','not_applicable','skipped','cancelled','timeout'].includes(String(s.status).toLowerCase())).length;
  const curIdx=Number(job.currentStage||doneCount||0);
  const pct=Math.min(100,Math.round((doneCount/13)*100));
  by('lvStageLabel').textContent=isRunning?'Stage '+curIdx+' of 13 · '+(job.phase||'Running'):'Completed '+doneCount+' of 13 stages';
@@ -411,7 +421,7 @@ function renderLive(data){
  list.replaceChildren();
  for(let i=0;i<13;i++){
   const s=stages[i]||{index:i+1,name:STAGE_NAMES[i],status:'pending'};
-  const st=String(s.status||'pending').toLowerCase();
+  const st=isRunning&&i+1===data.telemetry?.stage&&s.status==='pending'?'running':String(s.status||'pending').toLowerCase();
   const row=el('div','stageRow'+(st==='running'?' isRunning':''));
   const num=el('span','stageNum mono',String(s.index||i+1).padStart(2,'0'));
   const body=el('div','stageBody');
@@ -1174,7 +1184,7 @@ function renderSettings(data){
  by('ciMessage').textContent='';
  if(!by('stProfile').dataset.userEdited)by('stProfile').value=c.profile||'full';
  by('stUnits').value=c.units??'';
- by('stWorkers').value=String(c.workerLimit||2);
+ by('stWorkers').value=String(c.workerLimit||2);by('adaptive193').checked=!!c.autoWorkers;by('stWorkers').disabled=!!c.autoWorkers;
  by('stCompute').value=c.compute||'high';
  by('stReuse').checked=c.reuse!==false;
  by('stRate').value=c.rate??'';
@@ -1336,7 +1346,8 @@ async function loadSettings(){
 function refreshActiveView(){
  if(!hasBrowserDom)return;
  const k=resolveRoute();
- if(k==='overview')loadOverview();
+ if(k==='overview'){loadOverview();refreshProfiles()}
+ else if(k==='accounts')refreshProfiles();
  else if(k==='release')premiumRelease();
  else if(k==='live')loadLive();
  else if(k==='tests')loadHistory(true);
@@ -1376,13 +1387,13 @@ function bindEvents(){
  by('lvRefreshBtn').onclick=()=>loadLive();
  by('lvLogFilter').oninput=()=>{if(state.live)renderLive(state.live)};
  by('lvCopyLogBtn').onclick=()=>copyText(by('lvLogOutput').textContent,by('lvActionMsg'),'Copied sanitized logs.');
- by('lvCancelBtn').onclick=()=>{by('lvCancelConfirmWrap').hidden=false};
+ by('lvCancelBtn').onclick=()=>{by('lvCancelConfirmWrap').dataset.job=state.live?.job?.id||'';by('lvCancelConfirmWrap').hidden=false};
  by('lvCancelAbortBtn').onclick=()=>{by('lvCancelConfirmWrap').hidden=true};
  by('lvCancelConfirmBtn').onclick=async()=>{
   const btn=by('lvCancelConfirmBtn'),msg=by('lvActionMsg');
   btn.disabled=true;msg.textContent='Requesting cancellation…';
   try{
-   await post('/api/autopilot/cancel',{});
+   await post('/api/autopilot/cancel',{jobId:by('lvCancelConfirmWrap').dataset.job});
    by('lvCancelConfirmWrap').hidden=true;
    msg.textContent='Cancellation requested. Waiting for runtime cleanup…';
    await loadLive();
@@ -1469,7 +1480,7 @@ function bindEvents(){
   btn.disabled=true;msg.textContent='Saving settings…';
   try{
    const res=await post('/api/autopilot/settings',{
-    compute:by('stCompute').value,workerLimit:Number(by('stWorkers').value),reuse:by('stReuse').checked,
+    compute:by('stCompute').value,autoWorkers:by('adaptive193').checked,workerLimit:Number(by('stWorkers').value),reuse:by('stReuse').checked,
     githubGuard:by('stGitHubGuard').checked,releaseChecks:by('stRelease').checked,
     profile:by('stProfile').value,
     units:Number(by('stUnits').value),

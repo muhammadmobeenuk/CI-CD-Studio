@@ -1,0 +1,48 @@
+.opMetrics,.opSplit,.opDeck{display:grid;gap:16px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.opSplit{grid-template-columns:minmax(0,1.65fr) minmax(280px,1fr)}
+.opDeck{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:20px}
+.opMetric,.opProfile,.opGraph,.opHeader{position:relative;overflow:hidden;background:linear-gradient(120deg,#132337,#0e1928)}
+.opMetric{--signal:#6febc6;padding:18px}
+.opMetric:nth-child(2){--signal:#80c8ff}.opMetric:nth-child(3){--signal:#baacff}.opMetric:nth-child(4){--signal:#f4c17c}
+.opMetric:after{content:"";position:absolute;right:-28px;top:-60px;width:130px;height:130px;border-radius:50%;background:var(--signal);filter:blur(42px);opacity:.115;pointer-events:none}
+.opMetric>div,.opBanner,.opStrip,.opCheck,.opAxis{display:flex;align-items:center;gap:10px}
+.opMetric>div{font-weight:600;font-size:13px;color:#d3e4f7}
+.opMetric svg,.opStrip svg,.opBanner svg{color:var(--signal,var(--green));flex:none}
+.opMetric strong,.opProfile strong{display:block;font-size:clamp(22px,2vw,30px);letter-spacing:-1px;line-height:1.3;margin:13px 0 4px}
+.opMetric .small{display:block;overflow-wrap:anywhere}
+.opBanner,.opStrip{padding:14px 16px;border:1px solid #275354;background:#0f2a31;border-radius:12px;gap:14px;--signal:#6aedd2}
+.opBanner[data-level=warn]{--signal:#ffcd84;background:#312719;border-color:#6e5133}
+.opBanner[data-level=neutral]{--signal:#9bcfff;background:#122539;border-color:#29415e}
+.opBanner strong,.opBanner span{display:block}.opBanner strong{color:var(--signal)}
+.opBanner span,.opStrip span{font-size:13px;color:#c1d0de}
+.opBanner .btn,.opStrip svg:last-child{margin-left:auto}
+.opStrip{background:linear-gradient(108deg,#112538,#11202d);border-color:#233f56;flex-wrap:wrap}
+.opStrip:hover{border-color:var(--green)}
+.opTag{font-size:11px;color:#b8d5fc;background:#1c324b;padding:4px 10px;border:1px solid #304966;border-radius:30px}
+.opTotals{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:18px 0}
+.opTotals div{color:var(--muted);font-size:12px}.opTotals b{display:block;font-size:21px;color:var(--text);letter-spacing:-.5px}
+#opPassed{color:var(--green)}#opFailed{color:#ffabac}#opFiles{color:#abbdff}
+#opPlot{height:155px;background:repeating-linear-gradient(0deg,#28394b 0 1px,transparent 1px 31px)}
+#opPlot svg{width:100%;height:100%}.opAxis{font-size:11px;color:var(--muted);margin-top:7px}
+.opAxis input{min-width:0;flex:1;padding:0;min-height:18px}
+.opEmpty{height:100%;display:grid;place-content:center;text-align:center;font-size:13px}
+.opTiming{display:grid;grid-template-columns:1fr auto;align-items:center;gap:7px;font-size:12px;color:#caddf5;margin:15px 0}
+.opTiming b{font-weight:600;color:#e0edff}
+.opTiming progress,.opProfile progress{grid-column:1/-1;appearance:none;background:#22354a;border:none;width:100%;height:7px;border-radius:8px;overflow:hidden}
+.opTiming progress::-webkit-progress-bar,.opProfile progress::-webkit-progress-bar{background:#233549}
+.opTiming progress::-webkit-progress-value,.opProfile progress::-webkit-progress-value{background:linear-gradient(95deg,#598cee,#76e4da);border-radius:8px}
+.opRecovery summary{cursor:pointer;font-weight:600;color:#b9e2ff}
+#opReview{margin-top:14px;color:#dceafd;overflow-wrap:anywhere}
+.opProfile{padding:18px;border:1px solid #2c435c;border-radius:14px;background:linear-gradient(125deg,#133437,#11212f)}
+.opProfile:nth-child(2){background:linear-gradient(125deg,#182e4b,#11212f)}
+.opProfile:nth-child(3){background:linear-gradient(125deg,#272544,#11212f)}
+.opProfile .pRow{justify-content:space-between}
+.opProfile strong{font-size:21px}
+.opTable{max-width:100%;overflow:auto}
+.opTable table{width:100%;border-collapse:collapse;white-space:nowrap}
+.opTable th,.opTable td{text-align:left;padding:13px;border-bottom:1px solid var(--line);font-size:13px}
+.opTable th{font-weight:600;color:var(--muted);font-size:12px;background:#172539}
+.opTable tr:hover{background:#162437}
+.opCheck small{color:var(--muted)}
+@media(max-width:1250px){.opMetrics{grid-template-columns:repeat(2,minmax(0,1fr))}.opSplit{grid-template-columns:1fr}.opDeck{grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr))}}
+@media(max-width:640px){.opSplit{grid-template-columns:minmax(0,1fr)}.opMetrics,.opSplit{gap:10px}.opMetric{padding:12px}.opMetric>div{font-size:12px;gap:6px}.opBanner{flex-wrap:wrap}.opBanner .btn{margin:0}.opTotals{grid-template-columns:repeat(2,1fr)}.opMetric svg{width:16px}.opStrip span{order:4;width:100%}}

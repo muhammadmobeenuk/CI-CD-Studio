@@ -1,3 +1,4 @@
+import {accounts} from '../autopilot/health.mjs';
 import { status as automationStatus } from '../autopilot/engine.mjs';
 import { home as automationHome } from '../autopilot/account.mjs';
 import { createServer } from 'node:http';
@@ -17,7 +18,7 @@ const appRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
 export function identity() {
   return {
     version: RELEASE_VERSION,
-    expectedTests: 334,
+    expectedTests: 348,
     digest: createHash('sha256').update(readFileSync(new URL('../RELEASE-MANIFEST.json', import.meta.url))).digest('hex'),
   };
 }
@@ -43,8 +44,8 @@ export function assets() {
   if (start < 0 || end < start) throw Error('Missing workspace styles');
   return new Map([
     ['/', ['text/html; charset=utf-8', personalize(read('local/shell.html')).replace('<!--panels-->', panels)]],
-    ['/local.css', ['text/css; charset=utf-8', read('local/shell.css') + '\n' + html.slice(start, end) + '\n' + read('local/premium.css')]],
-    ['/local.js', ['text/javascript; charset=utf-8', [personalize(read('local/main.js')), read('frontend/24-colab.js'), read('frontend/25-scheduler.js'), read('local/premium.js'), 'navigate();'].join('\n;\n')]],
+    ['/local.css', ['text/css; charset=utf-8', read('local/shell.css') + '\n' + html.slice(start, end) + '\n' + read('local/premium.css') + '\n' + read('local/operations.css')]],
+    ['/local.js', ['text/javascript; charset=utf-8', [personalize(read('local/main.js')), read('frontend/24-colab.js'), read('frontend/25-scheduler.js'), read('local/premium.js'),read('local/operations.js'), 'navigate();'].join('\n;\n')]],
     ['/readiness.mjs', ['text/javascript; charset=utf-8', read('local/readiness.mjs')]],
     ['/favicon.svg', ['image/svg+xml', read('favicon.svg')]],
     ['/RepX-Colab.ipynb', ['application/octet-stream', read('colab/RepX-Colab.ipynb')]],
@@ -127,6 +128,7 @@ export function localServer({ queue = snapshot, load = sample, apiDeps = {} } = 
         return send(503, { error: 'Automation state unavailable' });
       }
     }
+    if(req.method==='GET'&&pathname==='/api/studio/profiles')return send(200,{accounts:accounts()});
     if (req.method === 'GET' && pathname === '/api/package') {
       return send(200, pkg);
     }
@@ -183,7 +185,7 @@ async function probeRunningDashboard(port) {
     });
     if (!r.ok) return false;
     const data = await r.json();
-    return Boolean(data && typeof data.version === 'string');
+    return data && typeof data.version === 'string' ? data : null;
   } catch {
     return false;
   }
@@ -210,14 +212,23 @@ function readPidFile(pidFile) {
 
 export async function acquirePidLock(pidFile, port) {
   const existing = readPidFile(pidFile);
+  const detected=await probeRunningDashboard(existing?.port||port);
+  if(detected){
+    const wanted=identity();
+    if(detected.version!==wanted.version||detected.digest!==wanted.digest){
+      throw Error('Port '+(existing?.port||port)+' serves Studio '+detected.version+' from another build. This folder is '+wanted.version+'. Let active jobs finish, close the old Studio and reopen START.cmd. No processes were stopped.');
+    }
+    if(!existing||!isPidAlive(existing.pid))throw Error('A different dashboard already owns this port. Check the profile and installation.');
+  }
   if (existing && existing.pid !== process.pid) {
     if (isPidAlive(existing.pid)) {
-      if (await probeRunningDashboard(existing.port)) {
+      if (detected) {
         return { alreadyRunning: true, pid: existing.pid, port: existing.port };
       }
       if (isOwnDashboardPidWindows(existing.pid)) {
         await new Promise(r => setTimeout(r, 400));
-        if (await probeRunningDashboard(existing.port)) {
+        const second=await probeRunningDashboard(existing.port);
+        if(second&&second.digest===identity().digest&&second.version===RELEASE_VERSION){
           return { alreadyRunning: true, pid: existing.pid, port: existing.port };
         }
         throw Error(`Dashboard process PID ${existing.pid} is running but not responding on port ${existing.port}.`);

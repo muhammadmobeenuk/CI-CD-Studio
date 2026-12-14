@@ -1,3 +1,4 @@
+import {RELEASE_VERSION} from '../release-info.mjs';
 import {githubFor} from './planner.mjs';
 import {resourcePlan,evidenceKey,reusable} from './policy.mjs';
 import {readEvidence,recordEvidence} from './history-index.mjs';
@@ -376,14 +377,48 @@ export async function processJob(config, store, services = {}, manual = false, o
     logs: [],
   };
 
+  let heartbeat;
+  if(isDefaultStore(store)){
+    item.ownerPid=process.pid;
+    item.ownerVersion=RELEASE_VERSION;
+    item.maxMinutes=maxMinutes;
+    const beat=()=>{
+      try{
+        const cancel=read('cancel.json');
+        if(cancel?.jobId===item.id&&!controller.signal.aborted)controller.abort(new Error('Cancellation requested'));
+        save('running/owner.json',{pid:process.pid,id:item.id,at:now(),version:RELEASE_VERSION});
+      }catch{/* Missing heartbeat is exposed as unknown. */}
+    };
+    beat();heartbeat=setInterval(beat,5000);heartbeat.unref();
+  }
   activeJobController = controller;
   activeJobId = item.id;
 
   function progress(phase, runtime, extra = null) {
     if (runtime) item.runtime = runtime;
+    if(extra?.pulse){
+      const p=extra.pulse;
+      const done=p.passed+p.failed+p.other;
+      const point={...p,done,at:now()};
+      if(!item.pulse||item.pulse.done!==done||item.pulse.files!==p.files)item.lastCountAt=point.at;
+      item.pulse=point;
+      item.samples=[...(item.samples||[]).slice(-99),{at:point.at,done,failed:p.failed}];
+      write('latest.json',item);
+      return;
+    }
+    const stage=/^(\d{2}) /.exec(phase)?.[1];
+    if(stage&&item.stageNo!==Number(stage)){
+      item.stageNo=Number(stage);item.stageSince=now();item.retries=0;
+    }
+    if(phase.startsWith('Re-attaching'))item.retries=(item.retries||0)+1;
+    if(controller.signal.aborted)item.cancelRequested=true;
     item.phase = redactSensitive(phase, 200);
     item.updated = now();
-    if (extra?.stages) item.stages = sanitizeStages(extra.stages);
+    if (extra?.stages) {
+      item.stages=sanitizeStages(extra.stages);
+      const h=item.stages?.[0]?.details;
+      if(h?.adaptiveWorkers)item.hardware=h;
+    }
     if (extra?.message) {
       item.logs = [...(item.logs || []).slice(-79), { at: item.updated, phase: item.phase, message: redactSensitive(extra.message, 400) }];
     }
@@ -631,6 +666,7 @@ export async function processJob(config, store, services = {}, manual = false, o
       return null;
     }
   } finally {
+    clearInterval(heartbeat);
     try { disposeArchive?.() } catch { item.state='BLOCKED'; item.status='Local temporary archive cleanup failed.' }
     if (reserved) {
       const durationSeconds = runtimeStartedAt ? (Date.now() - runtimeStartedAt) / 1000 : 0;
@@ -712,7 +748,7 @@ export async function start(payload, manual = false, options = {}) {
     const s = identify(resolved.repo);
     const commitKey = [s.branch || 'DETACHED', s.head].join(':');
     const repoKey = resolved.repo.toLowerCase() + '::' + commitKey + '::' +
-      [config.profile||'full',config.compute||config.shape,config.workerLimit||2,!!config.releaseChecks,!!config.githubGuard].join(':');
+      [config.profile||'full',config.compute||config.shape,config.autoWorkers?4:config.workerLimit||2,!!config.releaseChecks,!!config.githubGuard].join(':');
     const hookState = readHookState();
     const conv = hookState.conversations[convId] || { repairsIssued: 0, limitNotified: false, lastKey: null };
     const last = load('latest.json');
@@ -770,15 +806,18 @@ export async function start(payload, manual = false, options = {}) {
 export function cancelActiveJob(reason = 'Cancelled by user') {
   const active = existsSync(join(home, 'running'));
   const cleanReason = redactSensitive(reason || 'Cancelled by user', 200);
-  save('cancel.json', { at: now(), reason: cleanReason, pid: process.pid, jobId: activeJobId });
+  const current=load('latest.json');
+  const id=activeJobId||(current?.state==='RUNNING'?current.id:null);
+  if(!active||!id)return {cancelled:false,active,jobId:null};
+  save('cancel.json', { at: now(), reason: cleanReason, pid: process.pid, jobId:id });
   if (activeJobController) {
     activeJobController.abort(new StudioError(ERROR_CODES.CANCELLED, cleanReason));
   }
   const latest = load('latest.json');
-  if (latest && latest.state === 'RUNNING') {
+  if (activeJobController && latest?.id===id && latest.state === 'RUNNING') {
     save('latest.json', { ...latest, cancelRequested: true, phase: 'Cancelling', updated: now() });
   }
-  return { cancelled: true, active, jobId: activeJobId, reason: cleanReason };
+  return { cancelled: true, active, jobId: id, reason: cleanReason };
 }
 
 export function getJobReport(id, options = {}) {
@@ -981,6 +1020,10 @@ export function updateSettings(patch = {}) {
     next.compute=patch.compute;
     next.shape=patch.compute==='standard'?'SHAPE_STANDARD':'SHAPE_HIGHMEM';
   }
+  if(patch.autoWorkers!==undefined){
+    requireOk(typeof patch.autoWorkers==='boolean','Invalid worker policy.');
+    next.autoWorkers=patch.autoWorkers;
+  }
   if(patch.workerLimit!==undefined){
     requireOk([1,2,3,4].includes(patch.workerLimit),'Choose 1–4 workers.');
     next.workerLimit=patch.workerLimit;
@@ -1043,6 +1086,9 @@ export function updateSettings(patch = {}) {
 export function resetAutomationState({ confirm = false } = {}) {
   requireOk(confirm === true || confirm === 'RESET', 'Explicit confirmation required to reset automation locks.');
   requireOk(!activeJobController, 'Cannot reset while an in-process verification job is running.');
+  requireOk(!existsSync(join(home,'running','owner.json')) && load('latest.json')?.state!=='RUNNING' &&
+    !load('budget.json')?.activeReservation && !load('pending.json')?.jobId,
+    'Run evidence exists. Use guided recovery instead of resetting this lock.');
   save('pending.json', null);
   rmSync(join(home, 'running'), { recursive: true, force: true });
   rmSync(join(home, 'cancel.json'), { force: true });
@@ -1063,7 +1109,7 @@ export function status() {
     repo: c?.repo || null,
     trustedWorktrees: c?.trustedWorktrees || [],
     profile: c?.profile || 'full',
-    githubGuard:c?.githubGuard===true,releaseChecks:c?.releaseChecks===true,
+    autoWorkers:c?.autoWorkers===true,githubGuard:c?.githubGuard===true,releaseChecks:c?.releaseChecks===true,
     compute:c?.compute||(c?.shape==='SHAPE_STANDARD'?'standard':'high'),workerLimit:c?.workerLimit||2,reuse:c?.reuse!==false,
     shape: c?.shape || 'SHAPE_HIGHMEM',
     allowStandardFallback: c?.allowStandardFallback !== false,
@@ -1073,6 +1119,7 @@ export function status() {
     units: c?.units,
     rate: c?.rate,
     connection: load('connection.json'),
+    owner:load('running/owner.json'),
     active: existsSync(join(home, 'running')),
     pending: load('pending.json'),
     latest: load('latest.json'),

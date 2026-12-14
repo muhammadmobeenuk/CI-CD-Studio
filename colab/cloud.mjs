@@ -899,6 +899,7 @@ def run_cmd(cmd, cwd=None, timeout_sec=1500):
 `;
 }
 
+import {boundedStage,parsePulse,reporterSource} from './pulse.mjs';
 export function buildStageScript(stageId, ctx) {
   const pre = pythonPreamble(ctx);
   switch (stageId) {
@@ -920,7 +921,7 @@ node_v = subprocess.check_output(['node', '--version'], env=ENV, text=True).stri
 npm_v = subprocess.check_output(['npm', '--version'], env=ENV, text=True).strip()
 py_v = platform.python_version()
 major = int(node_v.lstrip('v').split('.')[0])
-workers = max(1, min(WORKER_CAP, cpus // 2, int(max(0, (mem_gb or 0) - 4) // 4)))
+workers = max(1, min(WORKER_CAP, 2 if SHAPE == "SHAPE_STANDARD" else 4, cpus // 2, int(max(0, (mem_gb or 0) - 4) // 4)))
 gpu_name = ''
 if GPU and shutil.which('nvidia-smi'):
     probe = subprocess.run(['nvidia-smi', '--query-gpu=name', '--format=csv,noheader'], capture_output=True, text=True, timeout=15)
@@ -1131,8 +1132,10 @@ print(json.dumps(stage))
       return pre + `
 meta = load_meta()
 workers = meta.get('hardware', {}).get('adaptiveWorkers', 2)
+reporter = HOME_DIR / 'studio-progress.mjs'
+reporter.write_text(${JSON.stringify(reporterSource(ctx.runHex,ctx.commit))}, encoding='utf-8')
 code, secs, out, timed_out = run_cmd(
-    ['npm', 'test', '--', f'--maxWorkers={workers}', '--reporter=default', '--reporter=json', f'--outputFile.json={VITEST_JSON}'],
+    ['npm', 'test', '--', f'--maxWorkers={workers}', '--reporter=default', f'--reporter={reporter}', '--reporter=json', f'--outputFile.json={VITEST_JSON}'],
     timeout_sec=1500
 )
 counts = None
@@ -1555,17 +1558,36 @@ export async function runStagedJob(job, runtimeId, token, options = {}) {
     if (remaining <= 0) {
       throw new CloudError('Overall job time limit exceeded (DEADLINE_EXCEEDED)', { mcpCode: 'DEADLINE_EXCEEDED' });
     }
-    const result = await executeCodeResumable(
+    const limit = Math.min(timeoutMs,remaining);
+    const result = await boundedStage(async signal=>{
+      let pulse=null,busy=false;
+      const poll=async()=>{
+        if(busy||signal.aborted)return;
+        busy=true;
+        try{
+          const dl=await downloadRuntimeFile(send,conn,ctx.remoteHome+'/progress.json',
+            {signal,maxBytes:2048,timeoutMs:4000,retryDelayMs:250});
+          const next=parsePulse(dl.text,ctx,pulse);
+          if(next&&!signal.aborted){
+            pulse=next;
+            onProgress({phase:stageDef.label,runtimeId,pulse});
+          }
+        }catch{/* A missing pulse never changes the test verdict. */}
+        finally{busy=false}
+      };
+      const timer=stageDef.id==='07-test'?setInterval(poll,15000):null;
+      try{return await executeCodeResumable(
       send,
       token,
       { session, executionId, code },
       {
         rpcTimeoutMs: 600000,
-        overallTimeoutMs: Math.min(timeoutMs, remaining),
-        signal: options.signal,
+        overallTimeoutMs: limit,
+        signal,
         onRetry: info => emitProgress(`Re-attaching ${stageDef.label} (attempt ${info.attempt})`),
       }
-    );
+    )}finally{clearInterval(timer)}
+    },limit,options.signal);
     const lines = String(result.stdout || '').trim().split(/\r?\n/).filter(Boolean);
     const parsed = JSON.parse(lines.at(-1));
     return parsed;

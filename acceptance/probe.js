@@ -57,6 +57,12 @@
    by('pageLinks').querySelector('a').click();
    for(let i=0;i<30&&!by('pProof').textContent.includes('PASS');i++)await new Promise(r=>setTimeout(r,60));
    check(!by('release').hidden&&by('pProof').textContent.includes('PASS')&&by('pPlan').disabled,'main release guard');
+   location.hash='accounts';
+   for(let i=0;i<25&&by('accounts').hidden;i++)await new Promise(r=>setTimeout(r,50));
+   check(!by('accounts').hidden&&by('opRows').children.length===3,'account center');
+   location.hash='live';
+   for(let i=0;i<25&&by('opDone').textContent!=='32';i++)await new Promise(r=>setTimeout(r,50));
+   check(by('opDone').textContent==='32'&&by('opPlot').querySelector('svg')&&by('opState').textContent==='Reporter online','live signal chart');
    location.hash='settings';
    for(let i=0;i<20&&by('costReserve').textContent!=='0.312';i++)await new Promise(r=>setTimeout(r,60));
    check(by('costReserve').textContent==='0.312'&&by('costSlots').textContent==='1','forecast missing');

@@ -1,3 +1,4 @@
+import {health} from '../autopilot/health.mjs';
 import {forecast,githubFor,workload,recommend} from '../autopilot/planner.mjs';
 import {brief,gpuKey} from '../autopilot/policy.mjs';
 import { timingSafeEqual } from 'node:crypto';
@@ -643,7 +644,7 @@ export function createDashboardApiHandler(deps = {}) {
         maxMinutes: st.maxMinutes ?? 60,
         timeoutMinutes: st.maxMinutes ?? 60,
         githubGuard:st.githubGuard===true,releaseChecks:st.releaseChecks===true,
-        compute:st.compute,workerLimit:st.workerLimit,reuse:st.reuse,
+        compute:st.compute,autoWorkers:st.autoWorkers,workerLimit:st.workerLimit,reuse:st.reuse,
         shape: st.shape || 'SHAPE_HIGHMEM',
         continueOnTestFailure: st.continueOnTestFailure !== false,
         allowStandardFallback: st.allowStandardFallback !== false,
@@ -780,6 +781,7 @@ export function createDashboardApiHandler(deps = {}) {
         send(200, sanitizePayload({
           ok: true,
           timestamp: new Date().toISOString(),
+          health:health(st.latest,st.owner,st.active,st.pending,st.budget?.activeReservation),
           efficiency:st.efficiency,accountProfile:st.accountProfile,archiveBytes:st.latest?.archiveBytes,
           automation: {
             enabled: Boolean(st.enabled),
@@ -789,7 +791,7 @@ export function createDashboardApiHandler(deps = {}) {
             profile: st.profile || 'full',
             repo: st.repo || '',
             githubGuard:st.githubGuard===true,releaseChecks:st.releaseChecks===true,
-        compute:st.compute,workerLimit:st.workerLimit,reuse:st.reuse,maxMinutes:st.maxMinutes,rate:st.rate,
+        compute:st.compute,autoWorkers:st.autoWorkers,workerLimit:st.workerLimit,reuse:st.reuse,maxMinutes:st.maxMinutes,rate:st.rate,
             shape: st.shape || 'SHAPE_HIGHMEM',
           },
           auth,
@@ -810,6 +812,9 @@ export function createDashboardApiHandler(deps = {}) {
         const isRunning = Boolean(st.active || st.latest?.state === 'RUNNING');
         send(200, sanitizePayload({
           ok: true,
+          health:health(st.latest,st.owner,st.active,st.pending,st.budget?.activeReservation),
+          telemetry:{stage:st.latest?.stageNo,retries:st.latest?.retries,version:st.latest?.ownerVersion,
+            pulse:st.latest?.pulse,samples:st.latest?.samples?.slice(-100),updated:st.latest?.updated},
           active: isRunning,
           cancellable: Boolean(isRunning && !st.latest?.cancelRequested),
           pending: st.pending || null,
@@ -1022,6 +1027,9 @@ export function createDashboardApiHandler(deps = {}) {
         if (!st.active && st.latest?.state !== 'RUNNING') {
           send(409, { ok: false, error: 'No active verification job is running.' });
           return true;
+        }
+        if(body.jobId&&body.jobId!==st.latest?.id){
+          send(409,{ok:false,error:'The verification changed. Refresh before cancelling.'});return true;
         }
         const reason = typeof body.reason === 'string' && body.reason.trim() ? body.reason.trim() : 'Cancelled from local dashboard';
         const result = api.cancelActiveJob(reason);
